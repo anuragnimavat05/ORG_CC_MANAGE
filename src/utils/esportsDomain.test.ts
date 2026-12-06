@@ -8,6 +8,7 @@ import {
   calculateDashboardKpis,
   advanceProductionStatus,
   generateConversationalHindiTemplate,
+  cleanVoiceoverForTts,
   ScriptRecord,
   VideoAssetRecord,
   CalendarPostRecord,
@@ -21,7 +22,14 @@ test('isValidBlueprintId enforces alphanumeric hyphen/underscore and length boun
   assert.equal(isValidBlueprintId('a'.repeat(129)), false);
 });
 
-test('validateScriptInput accepts valid conversational Hindi scripts and rejects invalid formats', () => {
+test('cleanVoiceoverForTts strips timestamp brackets and preserves Hinglish dialogue', () => {
+  const raw = '[00:00 - 00:03] भाई, ये BGMI clutch देखो!\n[00:03 - 00:15] Follow R9VE for daily esports updates!';
+  const cleaned = cleanVoiceoverForTts(raw);
+  assert.equal(cleaned.includes('[00:00'), false);
+  assert.equal(cleaned.includes('Follow R9VE for daily esports updates!'), true);
+});
+
+test('validateScriptInput accepts valid R9VE Hinglish scripts and rejects invalid formats', () => {
   const template = generateConversationalHindiTemplate({
     topic: 'BMPS Grand Finals Zone Rotation',
     gameCategory: 'Mobile',
@@ -33,6 +41,7 @@ test('validateScriptInput accepts valid conversational Hindi scripts and rejects
 
   const validCheck = validateScriptInput(template);
   assert.equal(validCheck.valid, true);
+  assert.equal(template.voiceover.includes('Follow R9VE for daily esports updates!'), true);
 
   const invalidDuration = validateScriptInput({
     ...template,

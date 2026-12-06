@@ -287,6 +287,14 @@ export function advanceProductionStatus(current: ProductionStatus): ProductionSt
   return order[idx + 1];
 }
 
+export function cleanVoiceoverForTts(rawVoiceover: string): string {
+  return rawVoiceover
+    .replace(/\[[0-9]{2}:[0-9]{2}\s*-\s*[0-9]{2}:[0-9]{2}s?\]/gi, '')
+    .replace(/\[[0-9]+s?\s*-\s*[0-9]+s?\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function generateConversationalHindiTemplate(params: {
   topic: string;
   gameCategory: GameCategory;
@@ -296,31 +304,31 @@ export function generateConversationalHindiTemplate(params: {
   angle: string;
 }): Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'> {
   const { topic, gameCategory, gameTitle, platform, durationSeconds, angle } = params;
-  const cleanTopic = topic.trim() || `${gameTitle} Competitive Strategy Breakdown`;
+  const cleanTopic = topic.trim() || `${gameTitle} Pro Scene Breakdown`;
 
-  const hook = `क्या आपने देखा ${gameTitle} में ये insane clutch कैसे execute हुआ? पहले 3 seconds में ही पूरा momentum पलट गया!`;
+  const hook = `भाई, ${gameTitle} pro scene में अभी-अभी एक insane upset और clutch देखने को मिला है! पहले 3 seconds देखो, पूरा meta हिल गया!`;
 
   const voiceoverByDuration: Record<DurationFormat, string> = {
-    15: `[00:00 - 00:03] भाई, अगर आप ${gameTitle} खेलते हो तो ये ${cleanTopic} बिल्कुल miss मत करना!\n[00:03 - 00:11] जब final zone rotation या critical round आता है, तब हमारा IGL हमेशा crossfire angle hold करता है और utility timing से opponent को freeze कर देता है।\n[00:11 - 00:15] आपको ये strategy कैसी लगी? Comments में बताओ और team को follow करो!`,
-    30: `[00:00 - 00:03] क्या आपने सोचा है कि pro rosters ${gameTitle} के high-pressure lobby में हर बार ${cleanTopic} कैसे जीतते हैं?\n[00:03 - 00:14] ज़्यादातर squads सीधा aggressive push कर देते हैं, लेकिन हमारे IGL का call साफ था — पहले information gather करो, utility से choke point block करो और फिर clean trade लो।\n[00:14 - 00:24] जैसे ही third-party का खतरा आया, entry fragger ने instant cover लिया और anchor player ने 1v2 clutch निकाल कर पूरा round secure कर लिया।\n[00:24 - 00:30] ऐसे ही pro-level ${gameTitle} breakdowns के लिए अभी save करो और अपने squad को tag करो!`,
-    45: `[00:00 - 00:04] Indian esports में आज हर कोई ${cleanTopic} की बात कर रहा है — लेकिन असली game sense कहाँ काम आया, चलिए breakdown करते हैं!\n[00:04 - 00:16] ${gameTitle} के इस crucial मुकाबले में शुरुआत से ही map control बहुत tight था। हमारी roster ने जल्दबाज़ी में fight लेने के बजाय edge-of-zone positioning और discipline को priority दी।\n[00:16 - 00:32] जब final phase शुरू हुआ, तब opponent team के पास high ground advantage था। लेकिन हमारे IGL ने double smoke wall और flash timing का ऐसा combo बनाया कि opponent का crosshair placement पूरी तरह टूट गया।\n[00:32 - 00:45] यही फर्क होता है casual lobby और tier-1 scrims के mindset में! अपनी राय comments में लिखो और ${platform} पर हमें follow करना मत भूलना।`,
-    60: `[00:00 - 00:04] अगर आप भी ${gameTitle} के competitive scene को follow करते हो, तो ${cleanTopic} का ये tactical breakdown आपके gameplay को next level पर ले जाएगा!\n[00:04 - 00:18] सबसे पहले बात करते हैं early setup की। अक्सर teams rotation में ही अपना utility waste कर देती हैं, लेकिन यहाँ हमारे analyst और IGL ने पहले से ही opponent के default setup को read कर लिया था।\n[00:18 - 00:36] Mid-game में जब pressure बढ़ा, तब किसी ने solo hero play की कोशिश नहीं की। हर एक micro-adjustment, रिफ्लेक्स peek और cover fire बिल्कुल sync में था — जिसे हम true LAN discipline कहते हैं।\n[00:36 - 00:50] आखिरी 10 seconds में जब 2v3 situation बची, तब calm communication और exact reload timing ने हमें वो winning moment दिलाया।\n[00:50 - 01:00] क्या आपकी squad भी ऐसे ही callouts देती है? इस वीडियो को अपने teammates के साथ share करो और अगली बार किस match का breakdown चाहिए, नीचे comment करो!`,
+    15: `[00:00 - 00:03] भाई, अगर आप ${gameTitle} follow करते हो तो ये ${cleanTopic} बिल्कुल miss मत करना!\n[00:03 - 00:11] LAN pressure के बीच जब final zone rotation आया, तब IGL ने insane clutch निकाल कर पूरी lobby को shock कर दिया।\n[00:11 - 00:15] आपको ये play कैसा लगा? Comments में बताओ — Follow R9VE for daily esports updates!`,
+    30: `[00:00 - 00:03] भाई, ${gameTitle} में ये ${cleanTopic} देखकर पूरी Indian esports community हिल गई है!\n[00:03 - 00:14] सबको लगा था round हाथ से निकल गया, लेकिन यहाँ roster ने बिना panic किए crossfire setup किया और opponent के aggressive push को punish कर दिया।\n[00:14 - 00:24] जैसे ही third-party आया, हमारे fragger ने 1v3 insane clutch निकाल कर पूरा momentum R9VE के नाम कर लिया!\n[00:24 - 00:30] अपने squad को अभी tag करो — Follow R9VE for daily esports updates!`,
+    45: `[00:00 - 00:04] Indian pro scene में आज हर जगह ${cleanTopic} की बात हो रही है — चलो R9VE [R9] style में इसका असली breakdown करते हैं!\n[00:04 - 00:16] ${gameTitle} के इस high-stakes match में शुरुआत से ही lobby बहुत sweaty थी। नए patch और nerf के बाद ज्यादातर teams पुराना meta चला रही थीं।\n[00:16 - 00:32] लेकिन जब decisive moment आया, तब IGL ने out-of-the-box rotation call लिया, double smoke wall डाली और एक insane upset के साथ पूरा table पलट दिया!\n[00:32 - 00:45] क्या आपकी five-stack या squad में ये LAN composure है? नीचे comment करो — Follow R9VE for daily esports updates!`,
+    60: `[00:00 - 00:04] भाई, ${gameTitle} के competitive pro scene में ${cleanTopic} ने सबके होश उड़ा दिए हैं! आखिर ये insane upset हुआ कैसे?\n[00:04 - 00:18] सबसे पहले देखो early game setup। जब बाकी rosters roster leak और meta nerf से परेशान थीं, यहाँ IGL ने बिल्कुल fresh utility counter तैयार रखा था।\n[00:18 - 00:36] Mid-game में जब third-party push आया, तब एक भी player ने solo hero play नहीं किया। हर trade, हर flash timing और crosshair placement बिल्कुल LAN championship level पर था।\n[00:36 - 00:50] आखिरी 10 seconds में 1v3 situation से जो insane clutch निकला, उसने साबित कर दिया कि असली game sense किसे कहते हैं!\n[00:50 - 01:00] इस reel को अपने squad के साथ share करो — Follow R9VE for daily esports updates!`,
   };
 
-  const sceneDirections = `[00:00 - 00:03] Fast zoom-in on player cam + high-contrast Hindi kinetic typography overlay with electric blue stroke.\n[00:03 - ${
+  const sceneDirections = `[00:00 - 00:03] Fast zoom-in on player cam + R9VE [R9] electric blue kinetic Hinglish text hook.\n[00:03 - ${
     durationSeconds - 6
-  }s] Split-screen tactical replay of ${gameTitle} gameplay with minimap callout highlights and crisp weapon/utility SFX.\n[${
+  }s] High-tempo ${gameTitle} replay cut with minimap zoom, bass-boosted SFX, and key English callout popups (CLUTCH / INSANE UPSET / PRO SCENE).\n[${
     durationSeconds - 6
-  }s - ${durationSeconds}s] Team logo stinger + voiceover CTA + lower-third prompt to comment & share.`;
+  }s - ${durationSeconds}s] R9VE [R9] clan emblem stinger + voiceover CTA: "Follow R9VE for daily esports updates!"`;
 
-  const caption = `${cleanTopic} — पूरा tactical breakdown हिंदी में! 🔥 हमारी ${gameTitle} roster किस तरह high-pressure moments में composure रखती है, देखिए इस ${durationSeconds}s ${platform} में। अपने squad के IGL को अभी tag करो!`;
+  const caption = `${cleanTopic} — R9VE [R9] Hinglish Breakdown! 🔥 ${gameTitle} pro scene का सबसे insane clutch और meta update देखिए इस ${durationSeconds}s ${platform} में। अपने squad को tag करो! Follow R9VE for daily esports updates!`;
 
-  const hashtags = `#IndianEsports #${gameTitle.replace(/\s+/g, '')} #EsportsIndia #HindiGaming #${
+  const hashtags = `#R9VE #R9Esports #IndianEsports #${gameTitle.replace(/\s+/g, '')} #HinglishGaming #${
     gameCategory
-  }Esports #GamingIndia #ProGaming`;
+  }Esports #ProScene #EsportsIndia`;
 
   return {
-    title: `${gameTitle}: ${cleanTopic} (${angle})`.slice(0, 160),
+    title: `[R9] ${gameTitle}: ${cleanTopic} (${angle})`.slice(0, 160),
     gameCategory,
     gameTitle,
     platform,

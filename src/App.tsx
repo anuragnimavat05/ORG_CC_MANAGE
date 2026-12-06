@@ -63,12 +63,13 @@ import { VideoProductionModule } from './components/VideoProductionModule';
 import { ContentCalendarModule } from './components/ContentCalendarModule';
 import { PublishingAnalyticsModule } from './components/PublishingAnalyticsModule';
 import { ResilientImage } from './components/ResilientImage';
+import { AutoDraftOutput } from './components/R9veAutoDraftPanel';
 
 const STORAGE_KEYS = {
-  scripts: 'ecc_scripts_v1',
-  videos: 'ecc_videos_v1',
-  posts: 'ecc_posts_v1',
-  activities: 'ecc_activities_v1',
+  scripts: 'r9ve_scripts_v2',
+  videos: 'r9ve_videos_v2',
+  posts: 'r9ve_posts_v2',
+  activities: 'r9ve_activities_v2',
 };
 
 function loadLocal<T>(key: string, fallback: T): T {
@@ -115,6 +116,9 @@ function MainWorkspace() {
     gameCategory: GameCategory;
     gameTitle: string;
   } | null>(null);
+  const [autoDraftPreload, setAutoDraftPreload] = useState<AutoDraftOutput | null>(
+    null
+  );
   const [preselectedScriptForVideo, setPreselectedScriptForVideo] =
     useState<ScriptRecord | null>(null);
   const [preselectedVideoForCalendar, setPreselectedVideoForCalendar] =
@@ -281,7 +285,7 @@ function MainWorkspace() {
       setAuthNotice(
         err instanceof Error
           ? err.message
-          : 'Google sign-in popup was closed. Continuing in local studio workspace.'
+          : 'Google sign-in popup was closed. Continuing in local R9VE studio workspace.'
       );
     }
   }
@@ -345,8 +349,8 @@ function MainWorkspace() {
       }
       pushActivity(
         'script',
-        'Seeded Cloud Firestore Roster Data',
-        'Loaded initial Indian esports Hindi scripts, videos, and calendar into Firestore'
+        'Seeded R9VE [R9] Cloud Firestore Roster Data',
+        'Loaded initial R9VE Hinglish scripts, videos, and calendar into Firestore'
       );
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'scripts');
@@ -404,7 +408,7 @@ function MainWorkspace() {
 
     pushActivity(
       'script',
-      `${existingId ? 'Updated' : 'Saved'} Hindi Script: ${scriptData.title}`,
+      `${existingId ? 'Updated' : 'Saved'} R9VE Script: ${scriptData.title}`,
       `${scriptData.gameTitle} · ${scriptData.platform} · ${scriptData.durationSeconds}s format`
     );
   }
@@ -615,7 +619,7 @@ function MainWorkspace() {
           }}
           className="text-xl font-bold tracking-wider text-white font-display whitespace-nowrap shrink-0"
         >
-          Esports Command Center
+          R9VE Command Center [R9]
         </a>
 
         {/* Zone 2: 5 Concise Single-Line Text Navigation Links */}
@@ -718,13 +722,13 @@ function MainWorkspace() {
             <div className="hidden lg:flex items-center gap-3 pb-4 border-b border-slate-800/80">
               <ResilientImage
                 src={ASSET_IMAGES.directorAvatar}
-                alt="Indian Esports Media Director Profile"
-                fallbackLabel="Media Director"
+                alt="R9VE [R9] Esports Media Director Profile"
+                fallbackLabel="R9VE Director"
                 className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
               />
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-white truncate">
-                  {user?.displayName || 'Media Director Desk'}
+                  {user?.displayName || 'R9VE [R9] Media Desk'}
                 </div>
                 <div className="text-xs text-slate-400 truncate">
                   {user ? 'Firestore Cloud Synced' : 'Local Studio Workspace'}
@@ -764,7 +768,7 @@ function MainWorkspace() {
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#38BDF8] bg-[#141C2B] hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap"
               >
                 <Database className="w-3.5 h-3.5" />
-                Load Demo Roster Data
+                Load R9VE Demo Data
               </button>
             </div>
           )}
@@ -796,6 +800,11 @@ function MainWorkspace() {
                 setPreselectedScriptForVideo(scr);
                 setActiveTab('videos');
               }}
+              onSaveScript={handleSaveScript}
+              onOpenAutoDraftInEditor={(output) => {
+                setAutoDraftPreload(output);
+                setActiveTab('scripts');
+              }}
             />
           )}
 
@@ -805,6 +814,11 @@ function MainWorkspace() {
                 setPrefillTopic(params);
                 setActiveTab('scripts');
               }}
+              onSaveScript={handleSaveScript}
+              onOpenAutoDraftInEditor={(output) => {
+                setAutoDraftPreload(output);
+                setActiveTab('scripts');
+              }}
             />
           )}
 
@@ -812,6 +826,7 @@ function MainWorkspace() {
             <ScriptGeneratorModule
               scripts={scripts}
               prefillTopic={prefillTopic}
+              autoDraftPreload={autoDraftPreload}
               onSaveScript={handleSaveScript}
               onDeleteScript={handleDeleteScript}
               onSendToVideoProduction={(scr) => {

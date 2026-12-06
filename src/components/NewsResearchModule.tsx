@@ -7,8 +7,9 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { GameCategory, VerifiedNewsTopic } from '../utils/esportsDomain';
+import { GameCategory, VerifiedNewsTopic, ScriptRecord } from '../utils/esportsDomain';
 import { VERIFIED_INDIAN_ESPORTS_TOPICS } from '../utils/seedData';
+import { R9veAutoDraftPanel, AutoDraftOutput } from './R9veAutoDraftPanel';
 
 interface NewsResearchModuleProps {
   onSendTopicToScriptGenerator: (params: {
@@ -16,6 +17,10 @@ interface NewsResearchModuleProps {
     gameCategory: GameCategory;
     gameTitle: string;
   }) => void;
+  onSaveScript: (
+    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onOpenAutoDraftInEditor: (output: AutoDraftOutput) => void;
 }
 
 interface GroundedSearchResult {
@@ -27,6 +32,8 @@ interface GroundedSearchResult {
 
 export function NewsResearchModule({
   onSendTopicToScriptGenerator,
+  onSaveScript,
+  onOpenAutoDraftInEditor,
 }: NewsResearchModuleProps) {
   const [selectedCategory, setSelectedCategory] = useState<'All' | GameCategory>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,20 +86,26 @@ export function NewsResearchModule({
 
   return (
     <div className="space-y-6">
+      {/* 1-Click R9VE Auto-Draft Pipeline */}
+      <R9veAutoDraftPanel
+        onSaveScript={onSaveScript}
+        onOpenInScriptEditor={onOpenAutoDraftInEditor}
+      />
+
       {/* Header & Integrity Notice */}
       <div className="bg-[#0F1420] border border-slate-800/90 rounded-lg p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-[#38BDF8]" />
-              <span>Factual Grounding Policy · Zero Fabricated News or Statistics</span>
+              <span>R9VE [R9] Factual Grounding Policy · Zero Fabricated News or Statistics</span>
             </div>
             <h1 className="text-2xl font-bold tracking-wide text-white mt-1">
-              Indian Esports News Research & Verification Desk
+              R9VE Esports News Research & Verification Desk
             </h1>
             <p className="text-sm text-slate-300 mt-1">
-              Filter verified Indian esports tournament hubs or run a live Google Search-grounded
-              query via Gemini to cite real publication links before scripting in Hindi.
+              Filter verified competitive hubs across BGMI, Valorant, CS2, Free Fire, Dota 2, and
+              Global Esports or run a live Google Search-grounded query via Gemini.
             </p>
           </div>
 
@@ -128,10 +141,10 @@ export function NewsResearchModule({
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              aria-label="Search Indian esports news topics"
+              aria-label="Search esports news topics"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search BGIS qualifiers, Valorant South Asia, Skyesports CS2, or Tekken 8 India..."
+              placeholder="Search BGMI LAN, Valorant South Asia, CS2 Major, Free Fire, Dota 2, or Global Esports..."
               className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#080B11] border border-slate-800 rounded-md text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#0070F3]"
             />
           </div>
@@ -207,10 +220,10 @@ export function NewsResearchModule({
         <div className="flex items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
           <div>
             <h2 className="text-xl font-bold tracking-wide text-white">
-              Verified Indian Esports Sources & Content Topics
+              Verified Esports Sources & R9VE Hinglish Content Topics
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Official circuit portals with publication dates and pre-vetted conversational Hindi
+              Official circuit portals with publication dates and pre-vetted R9VE [R9] Hinglish
               story angles
             </p>
           </div>
@@ -257,7 +270,7 @@ export function NewsResearchModule({
                   </p>
 
                   <div className="text-xs text-slate-300 pt-1">
-                    <span className="text-slate-400">Recommended Hindi Script Angle: </span>
+                    <span className="text-slate-400">Recommended R9VE Hinglish Angle: </span>
                     <span className="text-slate-100 font-medium">
                       {topic.hindiContentAngle}
                     </span>
@@ -277,7 +290,7 @@ export function NewsResearchModule({
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap shrink-0"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    Draft Hindi Script
+                    Draft R9VE Script
                   </button>
                   <a
                     href={topic.sourceUrl}

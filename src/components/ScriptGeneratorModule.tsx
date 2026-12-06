@@ -9,6 +9,8 @@ import {
   Loader2,
   AlertCircle,
   Wand2,
+  Volume2,
+  Download,
 } from 'lucide-react';
 import {
   GameCategory,
@@ -18,6 +20,7 @@ import {
   validateScriptInput,
   generateConversationalHindiTemplate,
 } from '../utils/esportsDomain';
+import { AutoDraftOutput } from './R9veAutoDraftPanel';
 
 interface ScriptGeneratorModuleProps {
   scripts: ScriptRecord[];
@@ -26,6 +29,7 @@ interface ScriptGeneratorModuleProps {
     gameCategory: GameCategory;
     gameTitle: string;
   } | null;
+  autoDraftPreload?: AutoDraftOutput | null;
   onSaveScript: (
     scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
@@ -35,14 +39,21 @@ interface ScriptGeneratorModuleProps {
 }
 
 const GAME_OPTIONS: Record<GameCategory, string[]> = {
-  Mobile: ['BGMI', 'Free Fire MAX', 'COD Mobile', 'Pokemon UNITE'],
-  PC: ['Valorant', 'Counter-Strike 2', 'Dota 2', 'Apex Legends'],
-  Console: ['EA Sports FC 26', 'Tekken 8', 'Street Fighter 6', 'NBA 2K26'],
+  Mobile: ['BGMI', 'Free Fire', 'COD Mobile', 'Pokemon UNITE'],
+  PC: ['Valorant', 'CS2', 'Dota 2', 'Global Esports', 'Apex Legends'],
+  Console: ['EA Sports FC 26', 'Tekken 8', 'Street Fighter 6', 'Global Esports'],
 };
+
+const VOICE_OPTIONS = [
+  { id: 'Fenrir', label: 'Fenrir — Energetic Male Caster' },
+  { id: 'Puck', label: 'Puck — Fast-Paced Reels Creator' },
+  { id: 'Charon', label: 'Charon — Deep Broadcast Voice' },
+];
 
 export function ScriptGeneratorModule({
   scripts,
   prefillTopic,
+  autoDraftPreload,
   onSaveScript,
   onDeleteScript,
   onSendToVideoProduction,
@@ -54,16 +65,22 @@ export function ScriptGeneratorModule({
   const [durationSeconds, setDurationSeconds] = useState<DurationFormat>(30);
   const [angle, setAngle] = useState<string>('IGL Tactical Clutch Breakdown');
   const [topicPrompt, setTopicPrompt] = useState<string>(
-    'Erangel Final Zone Rotation & 1v3 Bridge Clutch'
+    'Erangel Final Zone Rotation & 1v3 Insane Clutch'
   );
 
-  // Editable Hindi Script Fields
+  // Editable Hinglish Script Fields
   const [title, setTitle] = useState<string>('');
   const [hook, setHook] = useState<string>('');
   const [voiceover, setVoiceover] = useState<string>('');
   const [sceneDirections, setSceneDirections] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
   const [hashtags, setHashtags] = useState<string>('');
+
+  // Gemini TTS Audio State
+  const [voiceName, setVoiceName] = useState<string>('Fenrir');
+  const [isGeneratingAudio, setIsGeneratingAudio] = useState<boolean>(false);
+  const [audioDataUrl, setAudioDataUrl] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -74,7 +91,7 @@ export function ScriptGeneratorModule({
   // Load initial template on first mount
   useEffect(() => {
     const initial = generateConversationalHindiTemplate({
-      topic: 'Erangel Final Zone Rotation & 1v3 Bridge Clutch',
+      topic: 'Erangel Final Zone Rotation & 1v3 Insane Clutch',
       gameCategory: 'Mobile',
       gameTitle: 'BGMI',
       platform: 'Instagram Reel',
@@ -110,9 +127,33 @@ export function ScriptGeneratorModule({
       setSceneDirections(draft.sceneDirections);
       setCaption(draft.caption);
       setHashtags(draft.hashtags);
-      setStatusBanner('Loaded verified news topic into Hindi Script Editor.');
+      setAudioDataUrl(null);
+      setStatusBanner('Loaded verified news topic into R9VE [R9] Hinglish Script Editor.');
     }
   }, [prefillTopic]);
+
+  // Apply preload from 1-Click R9VE Auto-Draft when opened
+  useEffect(() => {
+    if (autoDraftPreload) {
+      const s = autoDraftPreload.script;
+      setEditingId(undefined);
+      setGameCategory(s.gameCategory);
+      setGameTitle(s.gameTitle);
+      setPlatform(s.platform);
+      setDurationSeconds(s.durationSeconds);
+      setTopicPrompt(autoDraftPreload.headline);
+      setTitle(s.title);
+      setHook(s.hook);
+      setVoiceover(s.voiceover);
+      setSceneDirections(s.sceneDirections);
+      setCaption(s.caption);
+      setHashtags(s.hashtags);
+      setAudioDataUrl(autoDraftPreload.audioDataUrl);
+      setStatusBanner(
+        'Loaded 1-Click R9VE Auto-Draft script and synthesized Hinglish WAV voiceover.'
+      );
+    }
+  }, [autoDraftPreload]);
 
   function handleCategoryChange(cat: GameCategory) {
     setGameCategory(cat);
@@ -136,7 +177,7 @@ export function ScriptGeneratorModule({
     setCaption(draft.caption);
     setHashtags(draft.hashtags);
     setStatusBanner(
-      `Drafted ${durationSeconds}s conversational Hindi script template for ${gameTitle}.`
+      `Drafted ${durationSeconds}s R9VE [R9] Hinglish script template for ${gameTitle}.`
     );
   }
 
@@ -174,16 +215,52 @@ export function ScriptGeneratorModule({
       setCaption(s.caption);
       setHashtags(s.hashtags);
       setStatusBanner(
-        `Generated ${durationSeconds}s conversational Hindi ${platform} script via Gemini AI.`
+        `Generated ${durationSeconds}s R9VE [R9] viral Hinglish ${platform} script via Gemini AI.`
       );
     } catch (err: unknown) {
       setFeedbackError(
         err instanceof Error
           ? err.message
-          : 'Server-side Gemini call failed. You can also use Instant Hindi Template or edit directly.'
+          : 'Server-side Gemini call failed. You can also use Instant Hinglish Template or edit directly.'
       );
     } finally {
       setIsGenerating(false);
+    }
+  }
+
+  async function handleGenerateHinglishVoiceover() {
+    if (!voiceover.trim()) {
+      setAudioError('Please write or generate a Hinglish voiceover script first.');
+      return;
+    }
+    setAudioError(null);
+    setIsGeneratingAudio(true);
+
+    try {
+      const response = await fetch('/api/audio/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voiceover: voiceover.trim(),
+          voiceName,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.audioDataUrl) {
+        throw new Error(data.error || 'Failed to synthesize Hinglish voiceover.');
+      }
+      setAudioDataUrl(data.audioDataUrl);
+      setStatusBanner(
+        `Synthesized R9VE Hinglish WAV voiceover using Gemini 3.8 TTS (${voiceName} voice).`
+      );
+    } catch (err: unknown) {
+      setAudioError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate voiceover audio via Gemini TTS.'
+      );
+    } finally {
+      setIsGeneratingAudio(false);
     }
   }
 
@@ -216,8 +293,8 @@ export function ScriptGeneratorModule({
       await onSaveScript(payload, editingId);
       setStatusBanner(
         editingId
-          ? 'Updated Hindi script in library.'
-          : 'Saved new conversational Hindi script to library.'
+          ? 'Updated R9VE Hinglish script in library.'
+          : 'Saved new R9VE [R9] Hinglish script to library.'
       );
       setEditingId(undefined);
     } catch (err: unknown) {
@@ -242,11 +319,11 @@ export function ScriptGeneratorModule({
     setCaption(scr.caption);
     setHashtags(scr.hashtags);
     setFeedbackError(null);
-    setStatusBanner(`Editing saved script: "${scr.title}"`);
+    setStatusBanner(`Editing saved R9VE script: "${scr.title}"`);
   }
 
   function handleCopyScript(scr: ScriptRecord) {
-    const text = `${scr.title}\n[${scr.platform} · ${scr.durationSeconds}s · ${scr.gameTitle}]\n\nHOOK:\n${scr.hook}\n\nHINDI VOICEOVER:\n${scr.voiceover}\n\nSCENE DIRECTIONS:\n${scr.sceneDirections}\n\nCAPTION:\n${scr.caption}\n\n${scr.hashtags}`;
+    const text = `${scr.title}\n[${scr.platform} · ${scr.durationSeconds}s · ${scr.gameTitle}]\n\nHOOK:\n${scr.hook}\n\nHINGLISH VOICEOVER:\n${scr.voiceover}\n\nSCENE DIRECTIONS:\n${scr.sceneDirections}\n\nCAPTION:\n${scr.caption}\n\n${scr.hashtags}`;
     navigator.clipboard?.writeText(text);
     setCopiedId(scr.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -254,15 +331,15 @@ export function ScriptGeneratorModule({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left Column: AI Hindi Script Configuration & Editor (7 cols) */}
+      {/* Left Column: R9VE [R9] AI Hinglish Script & TTS Voiceover Studio (7 cols) */}
       <div className="lg:col-span-7 bg-[#0F1420] border border-slate-800/90 rounded-lg p-6 space-y-5">
         <div className="border-b border-slate-800/80 pb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-xs text-[#38BDF8] font-medium">
-              Conversational Hindi Default · English Gaming Terminology Preserved
+              R9VE [R9] Viral Hinglish Engine · Gemini 3.8 TTS WAV Voiceover
             </div>
             <h1 className="text-2xl font-bold tracking-wide text-white mt-0.5">
-              AI Hindi Script Generator (Reels & Shorts)
+              R9VE AI Hinglish Script & Voiceover Generator
             </h1>
           </div>
           {editingId && (
@@ -270,7 +347,7 @@ export function ScriptGeneratorModule({
               type="button"
               onClick={() => {
                 setEditingId(undefined);
-                setStatusBanner('Switched to new script draft mode.');
+                setStatusBanner('Switched to new R9VE script draft mode.');
               }}
               className="px-3 py-1.5 text-xs font-medium text-slate-300 bg-[#141C2B] hover:bg-slate-800 rounded-md whitespace-nowrap"
             >
@@ -305,7 +382,7 @@ export function ScriptGeneratorModule({
               htmlFor="script-game-title"
               className="block text-xs font-medium text-slate-300 mb-1.5"
             >
-              Game Title (English Kept Intact)
+              Competitive Game Title
             </label>
             <select
               id="script-game-title"
@@ -377,14 +454,14 @@ export function ScriptGeneratorModule({
               htmlFor="script-topic-prompt"
               className="block text-xs font-medium text-slate-300 mb-1.5"
             >
-              Match Moment, Roster Update, or Storyline Brief
+              Pro Scene Storyline, Roster Leak, or Clutch Moment
             </label>
             <input
               id="script-topic-prompt"
               type="text"
               value={topicPrompt}
               onChange={(e) => setTopicPrompt(e.target.value)}
-              placeholder="e.g., BGIS Final Circle IGL Smoke Wall & 1v3 DBS Clutch..."
+              placeholder="e.g., BGIS Final Circle IGL Smoke Wall & 1v3 Insane Upset..."
               className="w-full px-3 py-2 text-sm bg-[#080B11] border border-slate-800 rounded-md text-slate-100 focus:outline-none focus:border-[#0070F3]"
             />
           </div>
@@ -401,9 +478,9 @@ export function ScriptGeneratorModule({
               onChange={(e) => setAngle(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-[#080B11] border border-slate-800 rounded-md text-slate-100 focus:outline-none focus:border-[#0070F3]"
             >
-              <option value="IGL Tactical Clutch Breakdown">Tactical Breakdown</option>
-              <option value="Roster Hype & Matchday Teaser">Matchday Hype</option>
-              <option value="Pro Tip & Meta Loadout Guide">Pro Meta Guide</option>
+              <option value="IGL Tactical Clutch Breakdown">Tactical Clutch</option>
+              <option value="Roster Leak & Pro Scene Upset">Roster Leak / Upset</option>
+              <option value="Patch Nerf & Meta Loadout Guide">Meta & Nerf Guide</option>
               <option value="Verified News Explainer">News Explainer</option>
             </select>
           </div>
@@ -420,12 +497,12 @@ export function ScriptGeneratorModule({
             {isGenerating ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Generating Hindi Script via Gemini...
+                Generating R9VE Hinglish Script...
               </>
             ) : (
               <>
                 <Sparkles className="w-3.5 h-3.5" />
-                Generate with Gemini AI (Hindi)
+                Generate with Gemini AI (Hinglish)
               </>
             )}
           </button>
@@ -436,7 +513,7 @@ export function ScriptGeneratorModule({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-200 bg-[#141C2B] hover:bg-slate-800 border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
             <Wand2 className="w-3.5 h-3.5 text-[#38BDF8]" />
-            Draft Instant Hindi Template ({durationSeconds}s)
+            Draft Instant Hinglish Template ({durationSeconds}s)
           </button>
         </div>
 
@@ -463,7 +540,7 @@ export function ScriptGeneratorModule({
               htmlFor="script-title-input"
               className="block text-xs font-medium text-slate-300 mb-1"
             >
-              Script Production Title
+              R9VE [R9] Script Production Title
             </label>
             <input
               id="script-title-input"
@@ -479,7 +556,7 @@ export function ScriptGeneratorModule({
               htmlFor="script-hook-input"
               className="block text-xs font-medium text-slate-300 mb-1"
             >
-              Opening Hook (0–3 Seconds · Conversational Hindi)
+              Opening Hook (0–3 Seconds · Viral Hinglish)
             </label>
             <textarea
               id="script-hook-input"
@@ -491,12 +568,17 @@ export function ScriptGeneratorModule({
           </div>
 
           <div>
-            <label
-              htmlFor="script-voiceover-input"
-              className="block text-xs font-medium text-slate-300 mb-1"
-            >
-              Hindi Voiceover Script ({durationSeconds}s Format · Gaming Terms in English)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <label
+                htmlFor="script-voiceover-input"
+                className="block text-xs font-medium text-slate-300"
+              >
+                Hinglish Voiceover Script ({durationSeconds}s · Ends with R9VE Outro CTA)
+              </label>
+              <span className="text-xs text-slate-400">
+                CTA: &ldquo;Follow R9VE for daily esports updates!&rdquo;
+              </span>
+            </div>
             <textarea
               id="script-voiceover-input"
               rows={5}
@@ -504,6 +586,82 @@ export function ScriptGeneratorModule({
               onChange={(e) => setVoiceover(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-[#080B11] border border-slate-800 rounded-md text-slate-100 leading-relaxed focus:outline-none focus:border-[#0070F3]"
             />
+          </div>
+
+          {/* Free AI Voiceover Studio Bar (Gemini 3.8 TTS WAV) */}
+          <div className="pt-3 border-t border-slate-800/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-white">
+                  Free AI Hinglish Voiceover Generator (Gemini 3.8 TTS)
+                </div>
+                <p className="text-xs text-slate-400">
+                  Convert the voiceover script above into a broadcast-ready 24kHz WAV audio file
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Select broadcast voice"
+                  value={voiceName}
+                  onChange={(e) => setVoiceName(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs bg-[#080B11] border border-slate-700 rounded-md text-slate-200 focus:outline-none focus:border-[#0070F3]"
+                >
+                  {VOICE_OPTIONS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleGenerateHinglishVoiceover}
+                  disabled={isGeneratingAudio}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isGeneratingAudio ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Synthesizing WAV...
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      Generate Hinglish Voiceover
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {audioError && (
+              <div
+                role="alert"
+                className="p-2.5 bg-red-950/40 border border-red-800/60 rounded text-xs text-red-300 flex items-center gap-2"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <span>{audioError}</span>
+              </div>
+            )}
+
+            {audioDataUrl && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <audio
+                  controls
+                  src={audioDataUrl}
+                  className="h-9 flex-1 max-w-md"
+                />
+                <a
+                  href={audioDataUrl}
+                  download={`${(title || 'R9VE_Voiceover').replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download WAV
+                </a>
+              </div>
+            )}
           </div>
 
           <div>
@@ -528,7 +686,7 @@ export function ScriptGeneratorModule({
                 htmlFor="script-caption-input"
                 className="block text-xs font-medium text-slate-300 mb-1"
               >
-                Hindi Social Caption
+                Hinglish Social Caption
               </label>
               <textarea
                 id="script-caption-input"
@@ -558,7 +716,7 @@ export function ScriptGeneratorModule({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <span className="text-xs text-slate-400 font-mono tabular-nums">
-              Target Format: {platform} · {durationSeconds} Seconds
+              Target Format: {platform} · {durationSeconds} Seconds · Clan Tag: [R9]
             </span>
             <button
               type="submit"
@@ -566,21 +724,21 @@ export function ScriptGeneratorModule({
               className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
-              {editingId ? 'Update Saved Script' : 'Save Hindi Script'}
+              {editingId ? 'Update Saved Script' : 'Save R9VE Script'}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Right Column: Saved Hindi Scripts Library (5 cols) */}
+      {/* Right Column: Saved R9VE Hinglish Scripts Library (5 cols) */}
       <div className="lg:col-span-5 bg-[#0F1420] border border-slate-800/90 rounded-lg p-6 space-y-4">
         <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-4">
           <div>
             <h2 className="text-xl font-bold tracking-wide text-white">
-              Saved Hindi Scripts Library
+              Saved R9VE [R9] Scripts Library
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Select any script to edit, copy, or associate with a video cut
+              Select any script to edit, synthesize WAV voiceover, or link to a video cut
             </p>
           </div>
           <span
@@ -594,11 +752,12 @@ export function ScriptGeneratorModule({
         {scripts.length === 0 ? (
           <div className="py-12 text-center space-y-2">
             <p className="text-sm text-slate-400">
-              No saved scripts yet. Generate and save your first Hindi script using the editor.
+              No saved scripts yet. Generate and save your first R9VE Hinglish script using the
+              editor.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800/80 max-h-[740px] overflow-y-auto pr-1">
+          <div className="divide-y divide-slate-800/80 max-h-[780px] overflow-y-auto pr-1">
             {scripts.map((scr) => (
               <div
                 key={scr.id}
@@ -632,7 +791,7 @@ export function ScriptGeneratorModule({
                     onClick={() => handleLoadScriptForEdit(scr)}
                     className="px-2.5 py-1 text-xs font-medium text-slate-200 bg-[#141C2B] hover:bg-slate-800 border border-slate-700/80 rounded transition-colors whitespace-nowrap"
                   >
-                    Edit Script
+                    Edit & Voiceover
                   </button>
                   <button
                     type="button"

@@ -16,6 +16,7 @@ import {
 } from '../utils/esportsDomain';
 import { ASSET_IMAGES } from '../utils/seedData';
 import { ResilientImage } from './ResilientImage';
+import { R9veAutoDraftPanel, AutoDraftOutput } from './R9veAutoDraftPanel';
 
 export type ActiveTab =
   | 'dashboard'
@@ -33,6 +34,10 @@ interface DashboardModuleProps {
   activities: ActivityItem[];
   onNavigate: (tab: ActiveTab) => void;
   onSelectScriptForVideo: (script: ScriptRecord) => void;
+  onSaveScript: (
+    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onOpenAutoDraftInEditor: (output: AutoDraftOutput) => void;
 }
 
 export function DashboardModule({
@@ -42,6 +47,8 @@ export function DashboardModule({
   activities,
   onNavigate,
   onSelectScriptForVideo,
+  onSaveScript,
+  onOpenAutoDraftInEditor,
 }: DashboardModuleProps) {
   const kpis = calculateDashboardKpis(scripts, videos, posts);
 
@@ -60,18 +67,22 @@ export function DashboardModule({
         <div className="lg:col-span-7 bg-[#0F1420] border border-slate-800/90 rounded-lg p-6 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span className="whitespace-nowrap">Indian Competitive Gaming Operations</span>
+              <span className="text-[#38BDF8] font-semibold whitespace-nowrap">
+                Organization: R9VE [R9]
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">Mobile / PC / Console</span>
+              <span className="whitespace-nowrap">
+                BGMI / Valorant / CS2 / Free Fire / Dota 2 / Global Esports
+              </span>
               <span aria-hidden="true">·</span>
-              <span className="whitespace-nowrap">Default Language: Conversational Hindi</span>
+              <span className="whitespace-nowrap">Viral Hinglish + AI TTS Engine</span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-wide text-white">
-              Esports Media & Social Command Center
+              R9VE Command Center [R9]
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
-              Centralize Hindi short-form scripting, video production tracking, and verified
-              content scheduling across BGMI, Valorant, Counter-Strike 2, and EA Sports FC 26.
+              Centralize viral Hinglish short-form scripting, free Gemini 3.8 TTS WAV voiceover
+              generation, video production tracking, and verified content scheduling for R9VE.
             </p>
           </div>
 
@@ -82,7 +93,7 @@ export function DashboardModule({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Generate Hindi Script
+              Open Hinglish Script & Voiceover Studio
             </button>
             <button
               type="button"
@@ -98,7 +109,7 @@ export function DashboardModule({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-200 bg-[#161E2E] hover:bg-slate-800 border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Newspaper className="w-3.5 h-3.5" />
-              Research Indian Esports News
+              Esports News Desk
             </button>
           </div>
         </div>
@@ -106,22 +117,28 @@ export function DashboardModule({
         <div className="lg:col-span-5 relative rounded-lg overflow-hidden border border-slate-800/90 min-h-[220px]">
           <ResilientImage
             src={ASSET_IMAGES.mobileLanStage}
-            alt="Indian mobile esports LAN tournament stage in Mumbai"
-            fallbackLabel="Indian Esports LAN Arena Broadcast"
+            alt="R9VE Indian esports LAN tournament arena broadcast"
+            fallbackLabel="R9VE [R9] LAN Arena Broadcast"
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5">
             <div className="flex items-center gap-2 text-xs text-slate-300 mb-1">
-              <span>Featured Production</span>
+              <span>R9VE [R9] Featured Drop</span>
               <span aria-hidden="true">·</span>
-              <span>BGMI Pro Series Split</span>
+              <span>BGMI & Valorant Pro Scene</span>
             </div>
             <p className="text-base font-semibold text-white">
-              Erangel Bridge Block 1v3 Tactical Breakdown (Hindi Reel)
+              [R9] Erangel Bridge 1v3 Insane Clutch (Hinglish Reel + WAV Voiceover)
             </p>
           </div>
         </div>
       </section>
+
+      {/* 1-Click R9VE Auto-Draft Pipeline */}
+      <R9veAutoDraftPanel
+        onSaveScript={onSaveScript}
+        onOpenInScriptEditor={onOpenAutoDraftInEditor}
+      />
 
       {/* Full-Width 4-Column KPI Strip */}
       <section
@@ -130,7 +147,7 @@ export function DashboardModule({
       >
         <div className="bg-[#0F1420] border border-slate-800/90 rounded-lg p-5">
           <div className="text-xs text-slate-400">
-            Total Content Produced · Scripts & Videos
+            Total Content Produced · R9VE Assets
           </div>
           <div
             data-testid="kpi-total-content"
@@ -139,7 +156,7 @@ export function DashboardModule({
             {kpis.totalContentProduced}
           </div>
           <div className="mt-2 text-xs text-slate-400 font-mono tabular-nums">
-            {kpis.scriptsCount} Hindi Scripts · {kpis.videosCount} Video Cuts
+            {kpis.scriptsCount} Hinglish Scripts · {kpis.videosCount} Video Cuts
           </div>
         </div>
 
@@ -196,7 +213,7 @@ export function DashboardModule({
           <div className="flex items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
             <div>
               <h2 className="text-xl font-bold tracking-wide text-white">
-                Content Calendar Overview
+                R9VE Content Calendar Overview
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 Upcoming and published short-form drops across Instagram Reels and YouTube Shorts
@@ -277,15 +294,15 @@ export function DashboardModule({
           )}
         </div>
 
-        {/* Recent Activity & Latest Hindi Scripts (5 cols) */}
+        {/* Recent Activity & Latest Hinglish Scripts (5 cols) */}
         <div className="lg:col-span-5 bg-[#0F1420] border border-slate-800/90 rounded-lg p-6 space-y-5">
           <div className="flex items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
             <div>
               <h2 className="text-xl font-bold tracking-wide text-white">
-                Recent Studio Activity
+                Recent R9VE Studio Activity
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Live production log across scripting, editing, and publishing queue
+                Live production log across scripting, TTS voiceover, editing, and publishing queue
               </p>
             </div>
             <button
@@ -313,7 +330,7 @@ export function DashboardModule({
 
           <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
             <div className="text-xs font-semibold text-slate-300">
-              Latest Conversational Hindi Scripts Ready for Video Production
+              Latest R9VE [R9] Hinglish Scripts Ready for Video Production
             </div>
             {scripts.slice(0, 2).map((scr) => (
               <div

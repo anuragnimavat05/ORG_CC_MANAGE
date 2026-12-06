@@ -10,28 +10,48 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+// Standard module-scope Gemini client (text, structured JSON, Google Search grounding)
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || 'MISSING_KEY',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
+// Dedicated module-scope v1beta client required for speechMetadata and speechConfig on Gemini 3.8 TTS
+export const ttsAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY || 'MISSING_KEY',
+  apiVersion: 'v1beta',
+  httpOptions: {
+    headers: {
+      'User-Agent': 'aistudio-build',
+    },
+  },
+});
+
+function assertGeminiKeyConfigured(): void {
+  if (!process.env.GEMINI_API_KEY?.trim()) {
     throw new Error(
       'GEMINI_API_KEY is not configured. Please add your Gemini API key in the Settings > Secrets panel.'
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+}
+
+function stripTimestampsForTts(rawVoiceover: string): string {
+  return rawVoiceover
+    .replace(/\[[0-9]{2}:[0-9]{2}\s*-\s*[0-9]{2}:[0-9]{2}s?\]/gi, '')
+    .replace(/\[[0-9]+s?\s*-\s*[0-9]+s?\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // 1. Official Social Media API Connection & Analytics Status
   app.get('/api/integrations/status', (_req: Request, res: Response) => {
@@ -44,7 +64,7 @@ async function startServer() {
     res.json({
       gemini: {
         connected: geminiConfigured,
-        service: 'Google Gemini API (Server-Side)',
+        service: 'Google Gemini API + Gemini 3.8 TTS (Server-Side)',
       },
       instagram: {
         connected: igAccountId && igToken,
@@ -65,16 +85,18 @@ async function startServer() {
     });
   });
 
-  // 2. AI Hindi Esports Script Generator (Instagram Reels & YouTube Shorts)
+  // 2. R9VE [R9] Viral Hinglish Esports Script Generator (Instagram Reels & YouTube Shorts)
   app.post('/api/scripts/generate', async (req: Request, res: Response) => {
     try {
+      assertGeminiKeyConfigured();
+
       const {
         topic,
         gameCategory = 'Mobile',
         gameTitle = 'BGMI',
         platform = 'Instagram Reel',
         durationSeconds = 30,
-        angle = 'Match Breakdown & Clutch Hype',
+        angle = 'Viral Pro Scene Breakdown & Clutch Hype',
       } = req.body || {};
 
       if (!topic || typeof topic !== 'string' || !topic.trim()) {
@@ -85,30 +107,29 @@ async function startServer() {
       const dur = Number(durationSeconds);
       const validDuration = [15, 30, 45, 60].includes(dur) ? dur : 30;
 
-      const ai = getGeminiClient();
+      const systemInstruction = `You are the Lead Viral Content Creator for Indian esports organization "R9VE" (Clan Tag: [R9]), covering all competitive games including BGMI, Valorant, CS2, Free Fire, Dota 2, and Global Esports.
+Your job is to write ultra-engaging, high-retention ${validDuration}-second ${platform} scripts.
 
-      const systemInstruction = `You are the Head Creative Producer for a premier Indian esports organization covering Mobile (BGMI, Free Fire MAX), PC (Valorant, Counter-Strike 2), and Console (EA Sports FC 26, Tekken 8).
-Your job is to write high-retention short-form video scripts for ${platform} with an exact target duration of ${validDuration} seconds.
+MANDATORY R9VE [R9] HINGLISH & BRAND RULES:
+1. Write strictly in punchy, high-energy HINGLISH (conversational Hindi written in a natural Devanagari/Hinglish mix with real English gaming terms like "clutch", "roster leak", "insane upset", "BGMI", "Valorant", "CS2", "LAN", "nerf", "pro scene", "IGL", "zone rotation", "third-party") tailored for Indian Reels & Shorts.
+2. NO boring or formal news-anchor Hindi. Sound like a hyped, knowledgeable Indian esports insider talking directly to gamers ("भाई...", "सोचो...", "ये insane upset देखो...").
+3. ALWAYS end the voiceover AND caption with an R9VE branded outro CTA: "Follow R9VE for daily esports updates!" (or "R9VE को अभी follow करो — Follow R9VE for daily esports updates!").
+4. Never invent fake tournament statistics or fake scores. Focus on real storylines, meta shifts, roster hype, and tactical breakdowns.
+5. Pace the spoken Hinglish voiceover accurately for a ${validDuration}-second format (~${Math.round(validDuration * 2.5)} words) with timestamped segments (e.g., [00:00 - 00:03], [00:03 - 00:15], etc.).`;
 
-MANDATORY LANGUAGE RULES:
-1. All spoken voiceover, hooks, and captions MUST default to natural conversational Hindi (written in clear conversational Hindi / Hinglish + Devanagari script support so Indian voice actors can read it effortlessly).
-2. Keep game titles (e.g., ${gameTitle}), pro player IGNs, tournament names, and core gaming terminology (e.g., clutch, IGL, zone rotation, third-party, spike plant, eco round, 1v4, frame trap, crosshair placement, utilities, LAN stage) in English where natural.
-3. Never invent fake tournament statistics, fake prize pools, or fake match scores. Focus on tactical breakdown, storyline hype, and creator authenticity.
-4. Pace the voiceover word count accurately for a ${validDuration}-second format (~${Math.round(validDuration * 2.5)} words of spoken Hindi voiceover) with timestamped scene directions (e.g., [00:00 - 00:03], [00:03 - 00:15], etc.).`;
-
-      const prompt = `Create a ${validDuration}-second ${platform} script for our Indian esports team channel.
+      const prompt = `Create a ${validDuration}-second viral Hinglish ${platform} script for R9VE [R9].
 Game Category: ${gameCategory}
 Game Title: ${gameTitle}
 Content Angle: ${angle}
-Topic / Brief: ${topic.trim()}
+Breaking Story / Brief: ${topic.trim()}
 
 Return a JSON object containing:
-- title: Concise production title (max 120 chars)
-- hook: High-impact 0-3s opening hook in conversational Hindi (max 450 chars)
-- voiceover: Complete ${validDuration}-second conversational Hindi voiceover script keeping gaming terms in English (max 3500 chars)
-- sceneDirections: Second-by-second visual and editing cues for the video editor (max 2500 chars)
-- caption: Engaging Hindi/Hinglish social media caption with call-to-action (max 1800 chars)
-- hashtags: Relevant Indian esports hashtags separated by spaces (max 400 chars)`;
+- title: Punchy R9VE production title prefixed with [R9] (max 120 chars)
+- hook: High-impact 0-3s opening hook in viral Hinglish (max 450 chars)
+- voiceover: Complete ${validDuration}-second punchy Hinglish voiceover script using English gaming terms ("clutch", "LAN", "pro scene", "insane upset", etc.) and ending with "Follow R9VE for daily esports updates!" (max 3500 chars)
+- sceneDirections: Second-by-second visual and editing cues for the R9VE video editor (max 2500 chars)
+- caption: Engaging Hinglish social media caption ending with "Follow R9VE for daily esports updates!" (max 1800 chars)
+- hashtags: Relevant R9VE and Indian esports hashtags separated by spaces including #R9VE #R9Esports (max 400 chars)`;
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
@@ -121,15 +142,16 @@ Return a JSON object containing:
             properties: {
               title: {
                 type: Type.STRING,
-                description: 'Production title of the script.',
+                description: 'Production title of the script prefixed with [R9].',
               },
               hook: {
                 type: Type.STRING,
-                description: 'Opening 3-second hook in conversational Hindi.',
+                description: 'Opening 3-second hook in punchy Hinglish.',
               },
               voiceover: {
                 type: Type.STRING,
-                description: 'Full conversational Hindi voiceover keeping gaming terms in English.',
+                description:
+                  'Full punchy Hinglish voiceover keeping gaming terms in English and ending with Follow R9VE for daily esports updates!',
               },
               sceneDirections: {
                 type: Type.STRING,
@@ -137,11 +159,11 @@ Return a JSON object containing:
               },
               caption: {
                 type: Type.STRING,
-                description: 'Social media caption in conversational Hindi.',
+                description: 'Social media caption in punchy Hinglish with R9VE CTA.',
               },
               hashtags: {
                 type: Type.STRING,
-                description: 'Space-separated hashtags for Indian esports.',
+                description: 'Space-separated hashtags including #R9VE #R9Esports.',
               },
             },
             required: ['title', 'hook', 'voiceover', 'sceneDirections', 'caption', 'hashtags'],
@@ -156,54 +178,139 @@ Return a JSON object containing:
       }
 
       const parsed = JSON.parse(rawText);
+      const rawTitle = String(parsed.title || topic).trim();
+      const brandedTitle = rawTitle.startsWith('[R9]') ? rawTitle : `[R9] ${rawTitle}`;
+      let voiceoverText = String(parsed.voiceover || '').trim();
+      if (!voiceoverText.toLowerCase().includes('r9ve')) {
+        voiceoverText += ' Follow R9VE for daily esports updates!';
+      }
+
       res.json({
         script: {
-          title: String(parsed.title || topic).slice(0, 160),
+          title: brandedTitle.slice(0, 160),
           gameCategory,
           gameTitle: String(gameTitle).slice(0, 80),
           platform,
           durationSeconds: validDuration,
           hook: String(parsed.hook || '').slice(0, 600),
-          voiceover: String(parsed.voiceover || '').slice(0, 4000),
+          voiceover: voiceoverText.slice(0, 4000),
           sceneDirections: String(parsed.sceneDirections || '').slice(0, 3000),
           caption: String(parsed.caption || '').slice(0, 2200),
-          hashtags: String(parsed.hashtags || '').slice(0, 500),
+          hashtags: String(parsed.hashtags || '#R9VE #R9Esports #IndianEsports').slice(0, 500),
         },
       });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to generate Hindi script.';
+      const message =
+        error instanceof Error ? error.message : 'Failed to generate R9VE Hinglish script.';
       res.status(500).json({ error: message });
     }
   });
 
-  // 3. Verified Indian Esports News Research with Google Search Grounding
+  // 3. Real Free AI Hinglish Voiceover Generator using Gemini 3.8 TTS (gemini-3.8-flash-tts)
+  app.post('/api/audio/generate', async (req: Request, res: Response) => {
+    try {
+      assertGeminiKeyConfigured();
+
+      const {
+        voiceover,
+        voiceName = 'Fenrir',
+      } = req.body || {};
+
+      if (!voiceover || typeof voiceover !== 'string' || !voiceover.trim()) {
+        res.status(400).json({ error: 'Voiceover script text is required to generate audio.' });
+        return;
+      }
+
+      const allowedVoices = ['Fenrir', 'Puck', 'Charon', 'Kore', 'Zephyr'];
+      const selectedVoice = allowedVoices.includes(voiceName) ? voiceName : 'Fenrir';
+      const spokenText = stripTimestampsForTts(voiceover);
+
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: spokenText,
+                speechMetadata: {
+                  style:
+                    'High-energy, fast-paced, punchy male Indian esports caster and Hinglish Reels creator for R9VE',
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: selectedVoice },
+            },
+          },
+        },
+      });
+
+      // Unary default: complete WAV file (audio/wav, RIFF header, 24kHz mono 16-bit)
+      const base64Audio =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+
+      if (!base64Audio) {
+        res.status(502).json({
+          error: 'Gemini TTS did not return an audio payload. Please try again.',
+        });
+        return;
+      }
+
+      res.json({
+        audioDataUrl: `data:audio/wav;base64,${base64Audio}`,
+        mimeType: 'audio/wav',
+        voiceName: selectedVoice,
+        spokenText,
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to generate Hinglish WAV voiceover.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  // 4. Verified Esports News Research with Google Search Grounding
   app.post('/api/news/search', async (req: Request, res: Response) => {
     try {
-      const { category = 'All', customQuery = '' } = req.body || {};
-      const ai = getGeminiClient();
+      assertGeminiKeyConfigured();
 
-      const categoryFocus =
-        category === 'Mobile'
-          ? 'BGMI (Battlegrounds Mobile India), Krafton India Esports, BMPS, BGIS, and Free Fire MAX in India'
+      const { category = 'All', customQuery = '', gameFocus = '' } = req.body || {};
+
+      const targetFocus =
+        gameFocus && gameFocus !== 'All Competitive Games'
+          ? `${gameFocus} competitive esports pro scene, tournaments, LAN updates, and roster news`
+          : category === 'Mobile'
+          ? 'BGMI (Battlegrounds Mobile India), Krafton India Esports, BMPS, BGIS, and Free Fire pro scene'
           : category === 'PC'
-          ? 'Valorant Challengers South Asia, Indian Counter-Strike 2 tournaments, Skyesports PC events'
+          ? 'Valorant Challengers South Asia, VCT, Counter-Strike 2 (CS2) tournaments, Dota 2 pro scene, Global Esports'
           : category === 'Console'
-          ? 'EA Sports FC pro tournaments in India, Tekken 8 Indian fighting game community, Asian Games esports India'
-          : 'Indian esports news across BGMI, Valorant South Asia, Counter-Strike 2 India, EA Sports FC, and Tekken 8';
+          ? 'EA Sports FC pro tournaments, Tekken 8 pro circuit, and international esports'
+          : 'Indian and global esports news across BGMI, Valorant, CS2, Free Fire, Dota 2, and Global Esports';
 
       const userQuery =
         typeof customQuery === 'string' && customQuery.trim()
-          ? `${customQuery.trim()} (Indian esports ${categoryFocus})`
-          : `Latest verified news, tournament announcements, and official updates in ${categoryFocus}`;
+          ? `${customQuery.trim()} (${targetFocus})`
+          : `Today's biggest trending esports news, tournament updates, roster moves, and pro scene storylines in ${targetFocus}`;
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: `Find real, verified news topics and factual updates for: ${userQuery}.
-STRICT FACTUAL RULE: Never invent news, scores, roster moves, or statistics. Summarize only facts verified by the search results, and clearly mention the Hindi content angle our esports media team can create from each verified story.`,
+STRICT FACTUAL RULE: Never invent news, scores, roster moves, or statistics.
+Start your response with a single line prefixed "TOP_STORY: " summarizing the single biggest trending headline in one punchy sentence, followed by the full factual briefing and R9VE [R9] Hinglish Reel angles.`,
         config: {
           tools: [{ googleSearch: {} }],
         },
       });
+
+      const fullText = response.text || 'No verified summary returned.';
+      const topStoryMatch = fullText.match(/TOP_STORY:\s*(.+)/i);
+      const topHeadline = topStoryMatch?.[1]?.trim() || fullText.split('\n')[0].slice(0, 140);
 
       const groundingChunks =
         response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
@@ -216,7 +323,8 @@ STRICT FACTUAL RULE: Never invent news, scores, roster moves, or statistics. Sum
         .filter((s: { url: string }) => Boolean(s.url));
 
       res.json({
-        summary: response.text || 'No verified summary returned.',
+        summary: fullText,
+        topHeadline,
         sources,
         category,
         queriedAt: new Date().toISOString(),
@@ -228,7 +336,7 @@ STRICT FACTUAL RULE: Never invent news, scores, roster moves, or statistics. Sum
     }
   });
 
-  // 4. Official Publishing Dispatch (Never simulates successful publishing)
+  // 5. Official Publishing Dispatch (Never simulates successful publishing)
   app.post('/api/publishing/dispatch', async (req: Request, res: Response) => {
     const { platform, title, videoUrl } = req.body || {};
 
@@ -294,7 +402,7 @@ STRICT FACTUAL RULE: Never invent news, scores, roster moves, or statistics. Sum
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Esports Command Center server listening on http://localhost:${PORT}`);
+    console.log(`R9VE Command Center [R9] server listening on http://localhost:${PORT}`);
   });
 }
 
