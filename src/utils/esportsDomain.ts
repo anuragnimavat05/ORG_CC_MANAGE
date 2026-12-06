@@ -291,8 +291,95 @@ export function cleanVoiceoverForTts(rawVoiceover: string): string {
   return rawVoiceover
     .replace(/\[[0-9]{2}:[0-9]{2}\s*-\s*[0-9]{2}:[0-9]{2}s?\]/gi, '')
     .replace(/\[[0-9]+s?\s*-\s*[0-9]+s?\]/gi, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\([^)]*SFX[^)]*\)/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export interface SubtitleChunk {
+  index: number;
+  text: string;
+  words: string[];
+  startSec: number;
+  endSec: number;
+}
+
+export function buildKineticSubtitleChunks(
+  rawVoiceover: string,
+  totalDurationSec: number,
+  wordsPerChunk = 4
+): SubtitleChunk[] {
+  const cleaned = cleanVoiceoverForTts(rawVoiceover);
+  if (!cleaned) return [];
+
+  const allWords = cleaned.split(/\s+/).filter(Boolean);
+  if (allWords.length === 0) return [];
+
+  const safeDuration = Math.max(1, totalDurationSec);
+  const safeWordsPerChunk = Math.max(2, Math.min(5, wordsPerChunk));
+  const groups: string[][] = [];
+
+  for (let i = 0; i < allWords.length; i += safeWordsPerChunk) {
+    groups.push(allWords.slice(i, i + safeWordsPerChunk));
+  }
+
+  const slotDuration = safeDuration / groups.length;
+
+  return groups.map((words, idx) => {
+    const startSec = Number((idx * slotDuration).toFixed(3));
+    const endSec = Number(
+      (idx === groups.length - 1 ? safeDuration : (idx + 1) * slotDuration).toFixed(3)
+    );
+    return {
+      index: idx,
+      text: words.join(' '),
+      words,
+      startSec,
+      endSec,
+    };
+  });
+}
+
+export function getActiveSubtitleChunkAtTime(
+  chunks: SubtitleChunk[],
+  currentTimeSec: number
+): { chunk: SubtitleChunk; activeWordIndex: number } | null {
+  if (chunks.length === 0) return null;
+  const clampedTime = Math.max(0, currentTimeSec);
+  const found =
+    chunks.find((c) => clampedTime >= c.startSec && clampedTime <= c.endSec) ||
+    chunks[chunks.length - 1];
+
+  const span = Math.max(0.05, found.endSec - found.startSec);
+  const ratio = Math.min(0.999, Math.max(0, (clampedTime - found.startSec) / span));
+  const activeWordIndex = Math.floor(ratio * found.words.length);
+
+  return {
+    chunk: found,
+    activeWordIndex,
+  };
+}
+
+export function formatTelegramReelCaption(params: {
+  title: string;
+  caption: string;
+  hashtags: string;
+}): string {
+  const cleanTitle = (params.title || 'R9VE [R9] Esports Reel').trim();
+  const cleanCaption = (params.caption || '').trim();
+  const cleanTags = (params.hashtags || '#R9VE #R9Esports #IndianEsports').trim();
+
+  const combined = `🎬 ${cleanTitle}\n\n${cleanCaption}\n\n${cleanTags}`.trim();
+  if (combined.length <= 1024) {
+    return combined;
+  }
+
+  // Safely preserve title and hashtags while trimming caption body to fit 1024 chars
+  const headerAndFooterLen = cleanTitle.length + cleanTags.length + 16;
+  const maxBodyLen = Math.max(80, 1024 - headerAndFooterLen);
+  const truncatedBody = `${cleanCaption.slice(0, maxBodyLen - 3).trim()}...`;
+  return `🎬 ${cleanTitle}\n\n${truncatedBody}\n\n${cleanTags}`.slice(0, 1024);
 }
 
 export function generateConversationalHindiTemplate(params: {

@@ -21,11 +21,18 @@ import {
 } from '../utils/esportsDomain';
 import { ASSET_IMAGES } from '../utils/seedData';
 import { ResilientImage } from './ResilientImage';
+import { ReelVideoComposer, AutopilotRenderRequest } from './ReelVideoComposer';
+import { TelegramSessionConfig } from './PublishingAnalyticsModule';
 
 interface VideoProductionModuleProps {
   videos: VideoAssetRecord[];
   scripts: ScriptRecord[];
   preselectedScript?: ScriptRecord | null;
+  scriptAudioMap: Record<string, string>;
+  onStoreScriptAudio: (scriptId: string, audioDataUrl: string) => void;
+  telegramSessionConfig: TelegramSessionConfig;
+  autopilotRenderRequest?: AutopilotRenderRequest | null;
+  onAutopilotRenderConsumed?: () => void;
   onSaveVideo: (
     videoData: Omit<VideoAssetRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
@@ -54,13 +61,18 @@ export function VideoProductionModule({
   videos,
   scripts,
   preselectedScript,
+  scriptAudioMap,
+  onStoreScriptAudio,
+  telegramSessionConfig,
+  autopilotRenderRequest,
+  onAutopilotRenderConsumed,
   onSaveVideo,
   onUpdateVideoStatus,
   onDeleteVideo,
   onScheduleVideoOnCalendar,
 }: VideoProductionModuleProps) {
   const [statusFilter, setStatusFilter] = useState<'All' | ProductionStatus>('All');
-  const [showForm, setShowForm] = useState<boolean>(Boolean(preselectedScript));
+  const [showForm, setShowForm] = useState<boolean>(false);
 
   const [title, setTitle] = useState('');
   const [scriptId, setScriptId] = useState<string>(
@@ -82,7 +94,6 @@ export function VideoProductionModule({
 
   useEffect(() => {
     if (preselectedScript) {
-      setShowForm(true);
       applyScriptAssociation(preselectedScript);
     }
   }, [preselectedScript]);
@@ -124,6 +135,50 @@ export function VideoProductionModule({
         setTitle(file.name.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' '));
       }
     }
+  }
+
+  async function handleReelExportedToWorkspace(params: {
+    script: ScriptRecord;
+    fileName: string;
+    extension: 'mp4' | 'webm';
+    durationSec: number;
+  }) {
+    const { script: scr } = params;
+    const existingVideo = videos.find((v) => v.scriptId === scr.id);
+    if (existingVideo) {
+      await onUpdateVideoStatus(existingVideo.id, 'Approved');
+      setFormSuccess(
+        `Rendered 9:16 R9VE Reel (${params.fileName}) and auto-updated "${existingVideo.title}" to Approved!`
+      );
+      return;
+    }
+
+    const thumb =
+      scr.gameCategory === 'PC'
+        ? ASSET_IMAGES.pcTacticalArena
+        : scr.gameCategory === 'Console'
+        ? ASSET_IMAGES.consoleShowdown
+        : ASSET_IMAGES.mobileLanStage;
+
+    await onSaveVideo({
+      title: `${scr.title} — 9:16 Rendered Reel`,
+      scriptId: scr.id,
+      scriptTitle: scr.title,
+      gameCategory: scr.gameCategory,
+      gameTitle: scr.gameTitle,
+      platform: scr.platform,
+      durationSeconds: scr.durationSeconds,
+      videoFileName: params.fileName,
+      thumbnailUrl: thumb,
+      caption: scr.caption,
+      hashtags: scr.hashtags,
+      productionStatus: 'Approved',
+      editorName: 'R9VE 9:16 Auto-Composer',
+    });
+
+    setFormSuccess(
+      `Rendered 9:16 R9VE Reel (${params.fileName}) and saved as an Approved master in your Video Production Inventory!`
+    );
   }
 
   async function handleCreateVideoAsset(e: React.FormEvent) {
@@ -172,14 +227,14 @@ export function VideoProductionModule({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="text-xs text-[#38BDF8] font-medium">
-              Script-to-Video Association · Thumbnail & Hindi Metadata Storage
+              R9VE [R9] 9:16 Automated Reel Composer · Local IndexedDB Asset Vault · Production Pipeline
             </div>
             <h1 className="text-2xl font-bold tracking-wide text-white mt-0.5">
-              Video Production Manager
+              R9VE Video Production &amp; 9:16 Reel Composer
             </h1>
             <p className="text-sm text-slate-300 mt-1">
-              Register finished video cuts, link them to Hindi scripts, manage thumbnails, and
-              track post-production approvals.
+              Store reusable gameplay clips, background music, and logos locally in IndexedDB,
+              render 1080x1920 30fps Hinglish Reels directly in your browser, and manage post-production approvals.
             </p>
           </div>
 
@@ -189,10 +244,10 @@ export function VideoProductionModule({
               setShowForm((prev) => !prev);
               setFormError(null);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#141C2B] hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
-            <Plus className="w-4 h-4" />
-            {showForm ? 'Close Video Form' : 'Add Video Asset'}
+            <Plus className="w-4 h-4 text-[#38BDF8]" />
+            {showForm ? 'Close Manual Video Form' : 'Register External Video Cut'}
           </button>
         </div>
 
@@ -234,7 +289,20 @@ export function VideoProductionModule({
         )}
       </div>
 
-      {/* Collapsible Upload & Script Association Form */}
+      {/* Phase 2 & 3: Free Local Asset Vault (IndexedDB) + Automated 9:16 R9VE Reel Composer + Telegram Delivery */}
+      <ReelVideoComposer
+        scripts={scripts}
+        selectedScriptId={scriptId !== 'none' ? scriptId : scripts[0]?.id || ''}
+        onSelectScriptId={(id) => handleScriptDropdownChange(id)}
+        scriptAudioMap={scriptAudioMap}
+        onStoreScriptAudio={onStoreScriptAudio}
+        telegramSessionConfig={telegramSessionConfig}
+        autopilotRenderRequest={autopilotRenderRequest}
+        onAutopilotRenderConsumed={onAutopilotRenderConsumed}
+        onReelExportedToWorkspace={handleReelExportedToWorkspace}
+      />
+
+      {/* Collapsible Manual Upload & Script Association Form */}
       {showForm && (
         <form
           onSubmit={handleCreateVideoAsset}

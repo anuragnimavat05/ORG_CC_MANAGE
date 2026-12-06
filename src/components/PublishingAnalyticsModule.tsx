@@ -7,7 +7,8 @@ import {
   Check,
   RefreshCw,
   BarChart3,
-  Lock,
+  Smartphone,
+  Loader2,
 } from 'lucide-react';
 import {
   CalendarPostRecord,
@@ -18,6 +19,11 @@ import {
 
 interface IntegrationStatusResponse {
   gemini: { connected: boolean; service: string };
+  telegram?: {
+    connected: boolean;
+    service: string;
+    missingSecrets: string[];
+  };
   instagram: {
     connected: boolean;
     service: string;
@@ -30,11 +36,18 @@ interface IntegrationStatusResponse {
   };
 }
 
+export interface TelegramSessionConfig {
+  botToken: string;
+  chatId: string;
+}
+
 interface PublishingAnalyticsModuleProps {
   mode: 'publishing' | 'analytics';
   posts: CalendarPostRecord[];
   scripts: ScriptRecord[];
   videos: VideoAssetRecord[];
+  telegramSessionConfig: TelegramSessionConfig;
+  onUpdateTelegramSessionConfig: (cfg: TelegramSessionConfig) => void;
   onUpdatePostStatus: (postId: string, newStatus: PublishStatus) => Promise<void>;
 }
 
@@ -43,6 +56,8 @@ export function PublishingAnalyticsModule({
   posts,
   scripts,
   videos,
+  telegramSessionConfig,
+  onUpdateTelegramSessionConfig,
   onUpdatePostStatus,
 }: PublishingAnalyticsModuleProps) {
   const [integrationStatus, setIntegrationStatus] =
@@ -55,6 +70,11 @@ export function PublishingAnalyticsModule({
     isError: boolean;
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isTestingTelegram, setIsTestingTelegram] = useState(false);
+  const [telegramTestNotice, setTelegramTestNotice] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   async function fetchIntegrationStatus() {
     setIsLoadingStatus(true);
@@ -136,6 +156,47 @@ export function PublishingAnalyticsModule({
     navigator.clipboard?.writeText(pkg);
     setCopiedId(post.id);
     setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  async function handleTestTelegramConnection() {
+    setIsTestingTelegram(true);
+    setTelegramTestNotice(null);
+    try {
+      const response = await fetch('/api/publishing/telegram/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          botToken: telegramSessionConfig.botToken.trim() || undefined,
+          chatId: telegramSessionConfig.chatId.trim() || undefined,
+        }),
+      });
+      const data = await response.json();
+      if (data.connected) {
+        setTelegramTestNotice({
+          ok: true,
+          text: `Connected! Sent test message to Telegram chat (${data.chatLabel || 'Verified'}) · Message ID #${
+            data.messageId || 'OK'
+          }`,
+        });
+      } else {
+        setTelegramTestNotice({
+          ok: false,
+          text:
+            data.error ||
+            'Could not verify Telegram Bot connection. Check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.',
+        });
+      }
+    } catch (err: unknown) {
+      setTelegramTestNotice({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Network error testing Telegram Bot API.',
+      });
+    } finally {
+      setIsTestingTelegram(false);
+    }
   }
 
   if (mode === 'analytics') {
@@ -458,6 +519,132 @@ export function PublishingAnalyticsModule({
           </div>
         </div>
       </div>
+
+      {/* Phase 3: R9VE Telegram Phone Delivery Setup Card */}
+      <section
+        aria-label="R9VE Telegram Phone Delivery"
+        className="bg-[#0F1420] border border-[#0070F3]/60 rounded-lg p-6 space-y-4"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs text-[#38BDF8] font-medium">
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>100% Free Instant Reel Delivery · Telegram Bot API (Up to 50MB MP4/WebM)</span>
+            </div>
+            <h2 className="text-xl font-bold tracking-wide text-white">
+              R9VE Telegram Phone Delivery
+            </h2>
+            <p className="text-xs text-slate-300">
+              Send rendered 9:16 R9VE Reels along with formatted Hinglish captions &amp; hashtags
+              straight to your phone or team Telegram channel in 1 click.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <span
+              className={`text-xs font-semibold px-3 py-1.5 rounded-md border ${
+                integrationStatus?.telegram?.connected ||
+                (telegramSessionConfig.botToken.trim() &&
+                  telegramSessionConfig.chatId.trim())
+                  ? 'bg-emerald-950/30 border-emerald-700/60 text-emerald-300'
+                  : 'bg-[#080B11] border-slate-800 text-amber-400'
+              }`}
+            >
+              {integrationStatus?.telegram?.connected
+                ? 'Server Secrets Connected'
+                : telegramSessionConfig.botToken.trim() &&
+                  telegramSessionConfig.chatId.trim()
+                ? 'Session Credentials Ready'
+                : 'Awaiting Bot Token & Chat ID'}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleTestTelegramConnection}
+              disabled={isTestingTelegram}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap"
+            >
+              {isTestingTelegram ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Testing Bot...
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5" />
+                  Test Telegram Connection
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {!integrationStatus?.telegram?.connected && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label
+                htmlFor="tg-session-bot-token"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
+              >
+                Local-Session Telegram Bot Token (or set TELEGRAM_BOT_TOKEN in Secrets)
+              </label>
+              <input
+                id="tg-session-bot-token"
+                type="password"
+                value={telegramSessionConfig.botToken}
+                onChange={(e) =>
+                  onUpdateTelegramSessionConfig({
+                    ...telegramSessionConfig,
+                    botToken: e.target.value,
+                  })
+                }
+                placeholder="123456789:ABCdefGHIjklMNOpqrSTUvwxYZ..."
+                className="w-full px-3 py-2 text-xs font-mono bg-[#080B11] border border-slate-800 rounded-md text-slate-100 focus:outline-none focus:border-[#0070F3]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="tg-session-chat-id"
+                className="block text-xs font-medium text-slate-300 mb-1.5"
+              >
+                Local-Session Telegram Chat ID (or set TELEGRAM_CHAT_ID in Secrets)
+              </label>
+              <input
+                id="tg-session-chat-id"
+                type="text"
+                value={telegramSessionConfig.chatId}
+                onChange={(e) =>
+                  onUpdateTelegramSessionConfig({
+                    ...telegramSessionConfig,
+                    chatId: e.target.value,
+                  })
+                }
+                placeholder="e.g., 987654321 or @r9ve_esports"
+                className="w-full px-3 py-2 text-xs font-mono bg-[#080B11] border border-slate-800 rounded-md text-slate-100 focus:outline-none focus:border-[#0070F3]"
+              />
+            </div>
+          </div>
+        )}
+
+        {telegramTestNotice && (
+          <div
+            role="status"
+            className={`p-3 rounded-md border text-xs flex items-center gap-2 ${
+              telegramTestNotice.ok
+                ? 'bg-emerald-950/40 border-emerald-700/60 text-emerald-200'
+                : 'bg-amber-950/40 border-amber-700/60 text-amber-200'
+            }`}
+          >
+            {telegramTestNotice.ok ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+            )}
+            <span>{telegramTestNotice.text}</span>
+          </div>
+        )}
+      </section>
 
       {/* Publishing Dispatch Alert Banner */}
       {dispatchAlert && (

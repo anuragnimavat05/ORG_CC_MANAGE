@@ -30,10 +30,12 @@ interface ScriptGeneratorModuleProps {
     gameTitle: string;
   } | null;
   autoDraftPreload?: AutoDraftOutput | null;
+  scriptAudioMap: Record<string, string>;
+  onStoreScriptAudio: (scriptId: string, audioDataUrl: string) => void;
   onSaveScript: (
     scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
-  ) => Promise<void>;
+  ) => Promise<string>;
   onDeleteScript: (id: string) => Promise<void>;
   onSendToVideoProduction: (script: ScriptRecord) => void;
 }
@@ -54,6 +56,8 @@ export function ScriptGeneratorModule({
   scripts,
   prefillTopic,
   autoDraftPreload,
+  scriptAudioMap,
+  onStoreScriptAudio,
   onSaveScript,
   onDeleteScript,
   onSendToVideoProduction,
@@ -250,6 +254,10 @@ export function ScriptGeneratorModule({
         throw new Error(data.error || 'Failed to synthesize Hinglish voiceover.');
       }
       setAudioDataUrl(data.audioDataUrl);
+      const targetScriptId = editingId || autoDraftPreload?.scriptId;
+      if (targetScriptId) {
+        onStoreScriptAudio(targetScriptId, data.audioDataUrl);
+      }
       setStatusBanner(
         `Synthesized R9VE Hinglish WAV voiceover using Gemini 3.8 TTS (${voiceName} voice).`
       );
@@ -290,13 +298,16 @@ export function ScriptGeneratorModule({
 
     setIsSaving(true);
     try {
-      await onSaveScript(payload, editingId);
+      const savedId = await onSaveScript(payload, editingId);
+      if (audioDataUrl && savedId) {
+        onStoreScriptAudio(savedId, audioDataUrl);
+      }
       setStatusBanner(
         editingId
           ? 'Updated R9VE Hinglish script in library.'
           : 'Saved new R9VE [R9] Hinglish script to library.'
       );
-      setEditingId(undefined);
+      setEditingId(savedId);
     } catch (err: unknown) {
       setFeedbackError(
         err instanceof Error ? err.message : 'Failed to save script.'
@@ -304,6 +315,43 @@ export function ScriptGeneratorModule({
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function handleSendCurrentDraftToReelRenderer() {
+    setFeedbackError(null);
+    const payload = {
+      title: title.trim() || `[R9] ${gameTitle} Reel Script`,
+      gameCategory,
+      gameTitle: gameTitle.trim() || 'BGMI',
+      platform,
+      durationSeconds,
+      hook: hook.trim(),
+      voiceover: voiceover.trim(),
+      sceneDirections: sceneDirections.trim(),
+      caption: caption.trim(),
+      hashtags: hashtags.trim(),
+    };
+
+    const validation = validateScriptInput(payload);
+    if (!validation.valid) {
+      setFeedbackError(validation.error || 'Please complete all script fields first.');
+      return;
+    }
+
+    const existingId = editingId || autoDraftPreload?.scriptId;
+    const savedId = await onSaveScript(payload, existingId);
+    if (audioDataUrl) {
+      onStoreScriptAudio(savedId, audioDataUrl);
+    }
+
+    const now = new Date().toISOString();
+    onSendToVideoProduction({
+      id: savedId,
+      ownerId: 'local_workspace',
+      ...payload,
+      createdAt: now,
+      updatedAt: now,
+    });
   }
 
   function handleLoadScriptForEdit(scr: ScriptRecord) {
@@ -318,6 +366,7 @@ export function ScriptGeneratorModule({
     setSceneDirections(scr.sceneDirections);
     setCaption(scr.caption);
     setHashtags(scr.hashtags);
+    setAudioDataUrl(scriptAudioMap[scr.id] || null);
     setFeedbackError(null);
     setStatusBanner(`Editing saved R9VE script: "${scr.title}"`);
   }
@@ -652,14 +701,24 @@ export function ScriptGeneratorModule({
                   src={audioDataUrl}
                   className="h-9 flex-1 max-w-md"
                 />
-                <a
-                  href={audioDataUrl}
-                  download={`${(title || 'R9VE_Voiceover').replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download WAV
-                </a>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={audioDataUrl}
+                    download={`${(title || 'R9VE_Voiceover').replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download WAV
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleSendCurrentDraftToReelRenderer}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    Send to Reel Renderer →
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -718,14 +777,24 @@ export function ScriptGeneratorModule({
             <span className="text-xs text-slate-400 font-mono tabular-nums">
               Target Format: {platform} · {durationSeconds} Seconds · Clan Tag: [R9]
             </span>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {editingId ? 'Update Saved Script' : 'Save R9VE Script'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleSendCurrentDraftToReelRenderer}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-[#141C2B] hover:bg-slate-800 border border-[#0070F3]/60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <Video className="w-3.5 h-3.5 text-[#38BDF8]" />
+                Send to Reel Renderer →
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {editingId ? 'Update Saved Script' : 'Save R9VE Script'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -738,7 +807,7 @@ export function ScriptGeneratorModule({
               Saved R9VE [R9] Scripts Library
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Select any script to edit, synthesize WAV voiceover, or link to a video cut
+              Select any script to edit, synthesize WAV voiceover, or send to the 9:16 Reel Renderer
             </p>
           </div>
           <span
@@ -799,7 +868,7 @@ export function ScriptGeneratorModule({
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-[#0070F3] hover:bg-[#005FD1] rounded transition-colors whitespace-nowrap"
                   >
                     <Video className="w-3 h-3" />
-                    Link to Video
+                    Send to Reel Renderer →
                   </button>
                   <button
                     type="button"

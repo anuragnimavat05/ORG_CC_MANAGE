@@ -35,9 +35,13 @@ interface DashboardModuleProps {
   onNavigate: (tab: ActiveTab) => void;
   onSelectScriptForVideo: (script: ScriptRecord) => void;
   onSaveScript: (
-    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
-  ) => Promise<void>;
+    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<string>;
+  onStoreScriptAudio: (scriptId: string, audioDataUrl: string) => void;
   onOpenAutoDraftInEditor: (output: AutoDraftOutput) => void;
+  onSendAutoDraftToReelRenderer: (output: AutoDraftOutput) => void;
+  onTriggerFullAutopilotRender: (output: AutoDraftOutput) => void;
 }
 
 export function DashboardModule({
@@ -48,7 +52,10 @@ export function DashboardModule({
   onNavigate,
   onSelectScriptForVideo,
   onSaveScript,
+  onStoreScriptAudio,
   onOpenAutoDraftInEditor,
+  onSendAutoDraftToReelRenderer,
+  onTriggerFullAutopilotRender,
 }: DashboardModuleProps) {
   const kpis = calculateDashboardKpis(scripts, videos, posts);
 
@@ -82,7 +89,7 @@ export function DashboardModule({
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
               Centralize viral Hinglish short-form scripting, free Gemini 3.8 TTS WAV voiceover
-              generation, video production tracking, and verified content scheduling for R9VE.
+              generation, 9:16 automated Reel video rendering, and verified content scheduling for R9VE.
             </p>
           </div>
 
@@ -101,7 +108,7 @@ export function DashboardModule({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-200 bg-[#161E2E] hover:bg-slate-800 border border-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Video className="w-3.5 h-3.5" />
-              Manage Video Pipeline
+              Open 9:16 Reel Composer
             </button>
             <button
               type="button"
@@ -137,7 +144,10 @@ export function DashboardModule({
       {/* 1-Click R9VE Auto-Draft Pipeline */}
       <R9veAutoDraftPanel
         onSaveScript={onSaveScript}
+        onStoreScriptAudio={onStoreScriptAudio}
         onOpenInScriptEditor={onOpenAutoDraftInEditor}
+        onSendToReelRenderer={onSendAutoDraftToReelRenderer}
+        onTriggerFullAutopilotRender={onTriggerFullAutopilotRender}
       />
 
       {/* Full-Width 4-Column KPI Strip */}

@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express, { Request, Response } from 'express';
+import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -9,6 +10,61 @@ dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB Telegram Bot API limit
+  },
+});
+
+const TELEGRAM_TOKEN_REGEX = /^[0-9]{5,16}:[A-Za-z0-9_-]{20,90}$/;
+const TELEGRAM_CHAT_ID_REGEX = /^(@[A-Za-z0-9_]{3,64}|-?[0-9]{5,24})$/;
+
+function resolveTelegramCredentials(body: Record<string, unknown>): {
+  token: string;
+  chatId: string;
+} | null {
+  const rawToken =
+    (typeof body?.botToken === 'string' && body.botToken.trim()) ||
+    process.env.TELEGRAM_BOT_TOKEN?.trim() ||
+    '';
+  const rawChatId =
+    (typeof body?.chatId === 'string' && body.chatId.trim()) ||
+    process.env.TELEGRAM_CHAT_ID?.trim() ||
+    '';
+
+  if (!rawToken || !rawChatId) return null;
+  if (!TELEGRAM_TOKEN_REGEX.test(rawToken)) return null;
+  if (!TELEGRAM_CHAT_ID_REGEX.test(rawChatId)) return null;
+
+  return { token: rawToken, chatId: rawChatId };
+}
+
+function buildSafeTelegramCaption(params: {
+  title?: string;
+  caption?: string;
+  hashtags?: string;
+}): string {
+  const rawCaption = (params.caption || '').trim();
+  const rawTitle = (params.title || '').trim();
+  const rawTags = (params.hashtags || '').trim();
+
+  if (rawCaption && !rawTitle && !rawTags) {
+    return rawCaption.slice(0, 1024);
+  }
+
+  const titleLine = rawTitle ? `🎬 ${rawTitle}\n\n` : '';
+  const tagsLine = rawTags ? `\n\n${rawTags}` : '';
+  const combined = `${titleLine}${rawCaption}${tagsLine}`.trim();
+  if (combined.length <= 1024) return combined;
+
+  const maxBody = Math.max(80, 1024 - titleLine.length - tagsLine.length - 4);
+  return `${titleLine}${rawCaption.slice(0, maxBody).trim()}...${tagsLine}`.slice(
+    0,
+    1024
+  );
+}
 
 // Standard module-scope Gemini client (text, structured JSON, Google Search grounding)
 const ai = new GoogleGenAI({
@@ -386,6 +442,260 @@ Start your response with a single line prefixed "TOP_STORY: " summarizing the si
       error: `Live publishing for "${title || 'Post'}" requires verified platform OAuth tokens in Settings > Secrets.`,
     });
   });
+
+  // 6. Free Telegram Bot Connection Test (1-Click Verification)
+  app.post('/api/publishing/telegram/test', async (req: Request, res: Response) => {
+    try {
+      const creds = resolveTelegramCredentials(req.body || {});
+      if (!creds) {
+        res.status(200).json({
+          connected: false,
+          error:
+            'Valid TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are required. Configure them in Settings > Secrets or enter local-session test credentials.',
+        });
+        return;
+      }
+
+      const tgResponse = await fetch(
+        `https://api.telegram.org/bot${creds.token}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: creds.chatId,
+            text: '⚡ R9VE Command Center [R9] Connected! Ready to deliver 9:16 Hinglish Esports Reels straight to your phone.',
+          }),
+        }
+      );
+
+      const tgData = (await tgResponse.json()) as {
+        ok?: boolean;
+        description?: string;
+        result?: { message_id?: number; chat?: { title?: string; username?: string } };
+      };
+
+      if (!tgResponse.ok || !tgData.ok) {
+        res.status(200).json({
+          connected: false,
+          error:
+            tgData.description ||
+            'Telegram Bot API rejected the test message. Check your Bot Token and Chat ID.',
+        });
+        return;
+      }
+
+      res.json({
+        connected: true,
+        messageId: tgData.result?.message_id || null,
+        chatLabel:
+          tgData.result?.chat?.title ||
+          tgData.result?.chat?.username ||
+          creds.chatId,
+      });
+    } catch {
+      res.status(200).json({
+        connected: false,
+        error: 'Failed to contact Telegram Bot API. Please verify network or credentials.',
+      });
+    }
+  });
+
+  // 7. Free Telegram Bot 9:16 Reel Video Dispatcher (Multipart up to 50MB)
+  app.post(
+    '/api/publishing/telegram',
+    upload.single('video'),
+    async (req: Request, res: Response) => {
+      try {
+        const creds = resolveTelegramCredentials(req.body || {});
+        if (!creds) {
+          res.status(200).json({
+            delivered: false,
+            error:
+              'Telegram credentials not configured. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Settings > Secrets (or in Publishing Manager local session inputs).',
+          });
+          return;
+        }
+
+        if (!req.file || !req.file.buffer) {
+          res.status(400).json({
+            delivered: false,
+            error: 'No rendered video file was attached to the upload request.',
+          });
+          return;
+        }
+
+        const safeCaption = buildSafeTelegramCaption({
+          title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+          caption: typeof req.body?.caption === 'string' ? req.body.caption : undefined,
+          hashtags: typeof req.body?.hashtags === 'string' ? req.body.hashtags : undefined,
+        });
+
+        const fileName =
+          req.file.originalname ||
+          (req.file.mimetype?.includes('mp4')
+            ? 'R9VE_9x16_Reel.mp4'
+            : 'R9VE_9x16_Reel.webm');
+
+        const form = new FormData();
+        form.append('chat_id', creds.chatId);
+        form.append('caption', safeCaption);
+        form.append('supports_streaming', 'true');
+        const videoBlob = new Blob([new Uint8Array(req.file.buffer)], {
+          type: req.file.mimetype || 'video/mp4',
+        });
+        form.append('video', videoBlob, fileName);
+
+        const tgResponse = await fetch(
+          `https://api.telegram.org/bot${creds.token}/sendVideo`,
+          {
+            method: 'POST',
+            body: form,
+          }
+        );
+
+        const tgData = (await tgResponse.json()) as {
+          ok?: boolean;
+          description?: string;
+          result?: { message_id?: number };
+        };
+
+        if (!tgResponse.ok || !tgData.ok) {
+          res.status(200).json({
+            delivered: false,
+            error:
+              tgData.description ||
+              'Telegram Bot API rejected the video upload. Check your Bot Token, Chat ID, and video format.',
+          });
+          return;
+        }
+
+        res.json({
+          delivered: true,
+          messageId: tgData.result?.message_id || null,
+          captionLength: safeCaption.length,
+        });
+      } catch {
+        res.status(500).json({
+          delivered: false,
+          error: 'Server error while dispatching Reel to Telegram Bot API.',
+        });
+      }
+    }
+  );
+
+  // 8. Real YouTube Shorts Multipart Upload Hook (YouTube Data API v3)
+  app.post(
+    '/api/publishing/youtube',
+    upload.single('video'),
+    async (req: Request, res: Response) => {
+      try {
+        const ytToken = process.env.YOUTUBE_OAUTH_ACCESS_TOKEN?.trim();
+        if (!ytToken) {
+          res.status(200).json({
+            published: false,
+            status: 'Awaiting API Credentials',
+            error:
+              'Official YouTube Data API v3 credentials (YOUTUBE_OAUTH_ACCESS_TOKEN) are not configured in server secrets. Publishing was NOT simulated.',
+          });
+          return;
+        }
+
+        if (!req.file || !req.file.buffer) {
+          res.status(400).json({
+            published: false,
+            status: 'Failed',
+            error: 'A rendered 9:16 video file is required for YouTube Shorts multipart upload.',
+          });
+          return;
+        }
+
+        const rawTitle =
+          typeof req.body?.title === 'string' && req.body.title.trim()
+            ? req.body.title.trim()
+            : '[R9] R9VE Esports Reel';
+        const shortsTitle = rawTitle.toLowerCase().includes('#shorts')
+          ? rawTitle.slice(0, 100)
+          : `${rawTitle.slice(0, 90)} #Shorts`;
+
+        const rawDescription =
+          typeof req.body?.caption === 'string' ? req.body.caption.trim() : '';
+        const rawHashtags =
+          typeof req.body?.hashtags === 'string'
+            ? req.body.hashtags.trim()
+            : '#R9VE #R9Esports #Shorts';
+        const fullDescription = `${rawDescription}\n\n${rawHashtags} #Shorts`.trim();
+
+        const metadata = {
+          snippet: {
+            title: shortsTitle,
+            description: fullDescription,
+            categoryId: '20', // Gaming
+          },
+          status: {
+            privacyStatus: 'public',
+            selfDeclaredMadeForKids: false,
+          },
+        };
+
+        const boundary = `r9ve_yt_boundary_${Date.now()}`;
+        const delimiter = `--${boundary}\r\n`;
+        const closeDelimiter = `\r\n--${boundary}--`;
+
+        const metaPart = Buffer.from(
+          `${delimiter}Content-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(
+            metadata
+          )}\r\n${delimiter}Content-Type: ${
+            req.file.mimetype || 'video/mp4'
+          }\r\n\r\n`,
+          'utf-8'
+        );
+        const closePart = Buffer.from(closeDelimiter, 'utf-8');
+        const multipartBody = Buffer.concat([metaPart, req.file.buffer, closePart]);
+
+        const ytResponse = await fetch(
+          'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${ytToken}`,
+              'Content-Type': `multipart/related; boundary=${boundary}`,
+              'Content-Length': String(multipartBody.length),
+            },
+            body: multipartBody,
+          }
+        );
+
+        const ytData = (await ytResponse.json()) as {
+          id?: string;
+          error?: { message?: string };
+        };
+
+        if (!ytResponse.ok || !ytData.id) {
+          res.status(200).json({
+            published: false,
+            status: 'Failed',
+            error:
+              ytData.error?.message ||
+              'YouTube Data API v3 rejected the Shorts upload.',
+          });
+          return;
+        }
+
+        res.json({
+          published: true,
+          status: 'Published',
+          videoId: ytData.id,
+          shortsUrl: `https://www.youtube.com/shorts/${ytData.id}`,
+        });
+      } catch {
+        res.status(500).json({
+          published: false,
+          status: 'Failed',
+          error: 'Server error while uploading to YouTube Data API v3.',
+        });
+      }
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

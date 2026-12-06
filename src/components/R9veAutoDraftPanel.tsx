@@ -23,6 +23,7 @@ export type AutoDraftStep =
   | 'error';
 
 export interface AutoDraftOutput {
+  scriptId: string;
   script: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>;
   audioDataUrl: string;
   headline: string;
@@ -30,9 +31,13 @@ export interface AutoDraftOutput {
 
 interface R9veAutoDraftPanelProps {
   onSaveScript: (
-    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
-  ) => Promise<void>;
+    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<string>;
+  onStoreScriptAudio?: (scriptId: string, audioDataUrl: string) => void;
   onOpenInScriptEditor: (output: AutoDraftOutput) => void;
+  onSendToReelRenderer?: (output: AutoDraftOutput) => void;
+  onTriggerFullAutopilotRender?: (output: AutoDraftOutput) => void;
 }
 
 const COMPETITIVE_GAMES: {
@@ -51,12 +56,16 @@ const COMPETITIVE_GAMES: {
 
 export function R9veAutoDraftPanel({
   onSaveScript,
+  onStoreScriptAudio,
   onOpenInScriptEditor,
+  onSendToReelRenderer,
+  onTriggerFullAutopilotRender,
 }: R9veAutoDraftPanelProps) {
   const [selectedGameLabel, setSelectedGameLabel] = useState<string>(
     'All Competitive Games'
   );
   const [durationSeconds, setDurationSeconds] = useState<DurationFormat>(30);
+  const [fullAutopilotEnabled, setFullAutopilotEnabled] = useState<boolean>(false);
   const [step, setStep] = useState<AutoDraftStep>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<AutoDraftOutput | null>(null);
@@ -117,8 +126,8 @@ export function R9veAutoDraftPanel({
         'id' | 'ownerId' | 'createdAt' | 'updatedAt'
       > = scriptData.script;
 
-      // Step C: Save the script to the workspace
-      await onSaveScript(generatedScript);
+      // Step C: Save the script to the workspace and capture its scriptId
+      const savedScriptId = await onSaveScript(generatedScript);
 
       // Step D: Generate ready-to-play Hinglish WAV Voiceover via Gemini 3.8 TTS
       setStep('generating_voiceover');
@@ -137,7 +146,12 @@ export function R9veAutoDraftPanel({
         );
       }
 
+      if (onStoreScriptAudio) {
+        onStoreScriptAudio(savedScriptId, audioData.audioDataUrl);
+      }
+
       const finalOutput: AutoDraftOutput = {
+        scriptId: savedScriptId,
         script: generatedScript,
         audioDataUrl: audioData.audioDataUrl,
         headline: breakingTopic,
@@ -145,6 +159,10 @@ export function R9veAutoDraftPanel({
 
       setResult(finalOutput);
       setStep('ready');
+
+      if (fullAutopilotEnabled && onTriggerFullAutopilotRender) {
+        onTriggerFullAutopilotRender(finalOutput);
+      }
     } catch (err: unknown) {
       setStep('error');
       setErrorMessage(
@@ -164,7 +182,12 @@ export function R9veAutoDraftPanel({
     { id: 'searching_news', label: '1. Searching News' },
     { id: 'writing_script', label: '2. Writing R9VE Script' },
     { id: 'generating_voiceover', label: '3. Generating Voiceover' },
-    { id: 'ready', label: '4. Ready!' },
+    {
+      id: 'ready',
+      label: fullAutopilotEnabled
+        ? '4. Auto-Render & Telegram!'
+        : '4. Ready!',
+    },
   ];
 
   function getStepState(targetStep: AutoDraftStep): 'pending' | 'active' | 'done' {
@@ -193,7 +216,7 @@ export function R9veAutoDraftPanel({
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#38BDF8] font-medium">
             <span>[R9] Automated Content Engine</span>
             <span aria-hidden="true">·</span>
-            <span>Trending News → Viral Hinglish Script → Gemini 3.8 TTS WAV</span>
+            <span>Trending News → Viral Hinglish Script → Gemini 3.8 TTS WAV → 9:16 Reel</span>
           </div>
           <h2 className="text-xl font-bold tracking-wide text-white">
             1-Click R9VE Auto-Draft Pipeline
@@ -246,11 +269,32 @@ export function R9veAutoDraftPanel({
             ) : (
               <>
                 <Zap className="w-3.5 h-3.5" />
-                1-Click R9VE Auto-Draft
+                {fullAutopilotEnabled
+                  ? '1-Click R9VE Full Autopilot'
+                  : '1-Click R9VE Auto-Draft'}
               </>
             )}
           </button>
         </div>
+      </div>
+
+      {/* Full Autopilot Mode Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#080B11] border border-slate-800 rounded-md">
+        <label className="inline-flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={fullAutopilotEnabled}
+            onChange={(e) => setFullAutopilotEnabled(e.target.checked)}
+            disabled={isRunning}
+            className="w-4 h-4 rounded accent-[#0070F3]"
+          />
+          <span className="font-semibold text-white">
+            Full Autopilot (Auto-Render Video + Auto-Send to Telegram)
+          </span>
+        </label>
+        <span className="text-xs text-slate-400">
+          Automatically opens 9:16 Reel Composer, renders 1080×1920 video, and dispatches to Telegram
+        </span>
       </div>
 
       {/* Live Step-by-Step Progress Indicator */}
@@ -303,6 +347,15 @@ export function R9veAutoDraftPanel({
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onSendToReelRenderer && (
+                <button
+                  type="button"
+                  onClick={() => onSendToReelRenderer(result)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap"
+                >
+                  <span>Send to Reel Renderer →</span>
+                </button>
+              )}
               <a
                 href={result.audioDataUrl}
                 download={`${result.script.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.wav`}
@@ -314,7 +367,7 @@ export function R9veAutoDraftPanel({
               <button
                 type="button"
                 onClick={() => onOpenInScriptEditor(result)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0070F3] hover:bg-[#005FD1] rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-[#141C2B] hover:bg-slate-800 border border-slate-700 rounded-md transition-colors whitespace-nowrap"
               >
                 <span>Open in Script Editor</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />

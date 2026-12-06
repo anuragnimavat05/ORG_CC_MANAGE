@@ -9,6 +9,9 @@ import {
   advanceProductionStatus,
   generateConversationalHindiTemplate,
   cleanVoiceoverForTts,
+  buildKineticSubtitleChunks,
+  getActiveSubtitleChunkAtTime,
+  formatTelegramReelCaption,
   ScriptRecord,
   VideoAssetRecord,
   CalendarPostRecord,
@@ -27,6 +30,32 @@ test('cleanVoiceoverForTts strips timestamp brackets and preserves Hinglish dial
   const cleaned = cleanVoiceoverForTts(raw);
   assert.equal(cleaned.includes('[00:00'), false);
   assert.equal(cleaned.includes('Follow R9VE for daily esports updates!'), true);
+});
+
+test('buildKineticSubtitleChunks splits voiceover into 3-4 word timed chunks across audio duration', () => {
+  const raw =
+    '[00:00 - 00:03] भाई ये BGMI insane clutch देखो और पूरा meta समझो Follow R9VE for daily esports updates!';
+  const chunks = buildKineticSubtitleChunks(raw, 16, 4);
+  assert.equal(chunks.length, 4);
+  assert.equal(chunks[0].words.length, 4);
+  assert.equal(chunks[0].startSec, 0);
+  assert.equal(chunks[chunks.length - 1].endSec, 16);
+
+  const activeMid = getActiveSubtitleChunkAtTime(chunks, 2.5);
+  assert.notEqual(activeMid, null);
+  assert.equal(activeMid?.chunk.index, 0);
+  assert.equal(activeMid && activeMid.activeWordIndex >= 0 && activeMid.activeWordIndex < 4, true);
+});
+
+test('formatTelegramReelCaption formats R9VE title, Hinglish caption, and hashtags under 1024 chars', () => {
+  const formatted = formatTelegramReelCaption({
+    title: '[R9] BGMI Erangel 1v3 Insane Clutch',
+    caption: 'भाई ये insane clutch देखो! ' + 'रोमांचक मैच '.repeat(120),
+    hashtags: '#R9VE #R9Esports #BGMI #IndianEsports',
+  });
+  assert.equal(formatted.length <= 1024, true);
+  assert.equal(formatted.includes('[R9] BGMI Erangel 1v3 Insane Clutch'), true);
+  assert.equal(formatted.includes('#R9VE #R9Esports'), true);
 });
 
 test('validateScriptInput accepts valid R9VE Hinglish scripts and rejects invalid formats', () => {

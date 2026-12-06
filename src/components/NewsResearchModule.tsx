@@ -18,9 +18,13 @@ interface NewsResearchModuleProps {
     gameTitle: string;
   }) => void;
   onSaveScript: (
-    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
-  ) => Promise<void>;
+    scriptData: Omit<ScriptRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
+    existingId?: string
+  ) => Promise<string>;
+  onStoreScriptAudio: (scriptId: string, audioDataUrl: string) => void;
   onOpenAutoDraftInEditor: (output: AutoDraftOutput) => void;
+  onSendAutoDraftToReelRenderer: (output: AutoDraftOutput) => void;
+  onTriggerFullAutopilotRender: (output: AutoDraftOutput) => void;
 }
 
 interface GroundedSearchResult {
@@ -33,7 +37,10 @@ interface GroundedSearchResult {
 export function NewsResearchModule({
   onSendTopicToScriptGenerator,
   onSaveScript,
+  onStoreScriptAudio,
   onOpenAutoDraftInEditor,
+  onSendAutoDraftToReelRenderer,
+  onTriggerFullAutopilotRender,
 }: NewsResearchModuleProps) {
   const [selectedCategory, setSelectedCategory] = useState<'All' | GameCategory>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,7 +96,10 @@ export function NewsResearchModule({
       {/* 1-Click R9VE Auto-Draft Pipeline */}
       <R9veAutoDraftPanel
         onSaveScript={onSaveScript}
+        onStoreScriptAudio={onStoreScriptAudio}
         onOpenInScriptEditor={onOpenAutoDraftInEditor}
+        onSendToReelRenderer={onSendAutoDraftToReelRenderer}
+        onTriggerFullAutopilotRender={onTriggerFullAutopilotRender}
       />
 
       {/* Header & Integrity Notice */}

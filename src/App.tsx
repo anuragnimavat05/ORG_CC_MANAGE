@@ -61,9 +61,17 @@ import { NewsResearchModule } from './components/NewsResearchModule';
 import { ScriptGeneratorModule } from './components/ScriptGeneratorModule';
 import { VideoProductionModule } from './components/VideoProductionModule';
 import { ContentCalendarModule } from './components/ContentCalendarModule';
-import { PublishingAnalyticsModule } from './components/PublishingAnalyticsModule';
+import {
+  PublishingAnalyticsModule,
+  TelegramSessionConfig,
+} from './components/PublishingAnalyticsModule';
+import { AutopilotRenderRequest } from './components/ReelVideoComposer';
 import { ResilientImage } from './components/ResilientImage';
 import { AutoDraftOutput } from './components/R9veAutoDraftPanel';
+import {
+  loadAllVoiceoversFromVault,
+  saveVoiceoverToVault,
+} from './lib/mediaVault';
 
 const STORAGE_KEYS = {
   scripts: 'r9ve_scripts_v2',
@@ -123,16 +131,65 @@ function MainWorkspace() {
     useState<ScriptRecord | null>(null);
   const [preselectedVideoForCalendar, setPreselectedVideoForCalendar] =
     useState<VideoAssetRecord | null>(null);
+  const [scriptAudioMap, setScriptAudioMap] = useState<Record<string, string>>({});
+  const [telegramSessionConfig, setTelegramSessionConfig] =
+    useState<TelegramSessionConfig>({
+      botToken: '',
+      chatId: '',
+    });
+  const [autopilotRenderRequest, setAutopilotRenderRequest] =
+    useState<AutopilotRenderRequest | null>(null);
 
-  // 1. Validate Firestore connection & listen to Firebase Auth
+  // 1. Validate Firestore connection, listen to Firebase Auth, & load IndexedDB voiceovers
   useEffect(() => {
     testConnection();
+    loadAllVoiceoversFromVault().then((map) => {
+      setScriptAudioMap((prev) => ({ ...map, ...prev }));
+    });
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
     });
     return unsubscribe;
   }, []);
+
+  function handleStoreScriptAudio(scriptId: string, audioDataUrl: string) {
+    setScriptAudioMap((prev) => ({ ...prev, [scriptId]: audioDataUrl }));
+    saveVoiceoverToVault(scriptId, audioDataUrl);
+  }
+
+  function handleSendAutoDraftToReelRenderer(output: AutoDraftOutput) {
+    handleStoreScriptAudio(output.scriptId, output.audioDataUrl);
+    const now = new Date().toISOString();
+    const scrRecord: ScriptRecord = {
+      id: output.scriptId,
+      ownerId: user?.uid || 'local_workspace',
+      ...output.script,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPreselectedScriptForVideo(scrRecord);
+    setActiveTab('videos');
+  }
+
+  function handleTriggerFullAutopilotRender(output: AutoDraftOutput) {
+    handleStoreScriptAudio(output.scriptId, output.audioDataUrl);
+    const now = new Date().toISOString();
+    const scrRecord: ScriptRecord = {
+      id: output.scriptId,
+      ownerId: user?.uid || 'local_workspace',
+      ...output.script,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPreselectedScriptForVideo(scrRecord);
+    setAutopilotRenderRequest({
+      scriptId: output.scriptId,
+      autoSendToTelegram: true,
+      requestId: Date.now(),
+    });
+    setActiveTab('videos');
+  }
 
   // 2. Persist local workspace state when operating in local mode
   useEffect(() => {
@@ -411,6 +468,7 @@ function MainWorkspace() {
       `${existingId ? 'Updated' : 'Saved'} R9VE Script: ${scriptData.title}`,
       `${scriptData.gameTitle} · ${scriptData.platform} · ${scriptData.durationSeconds}s format`
     );
+    return docId;
   }
 
   async function handleDeleteScript(scriptId: string) {
@@ -801,10 +859,13 @@ function MainWorkspace() {
                 setActiveTab('videos');
               }}
               onSaveScript={handleSaveScript}
+              onStoreScriptAudio={handleStoreScriptAudio}
               onOpenAutoDraftInEditor={(output) => {
                 setAutoDraftPreload(output);
                 setActiveTab('scripts');
               }}
+              onSendAutoDraftToReelRenderer={handleSendAutoDraftToReelRenderer}
+              onTriggerFullAutopilotRender={handleTriggerFullAutopilotRender}
             />
           )}
 
@@ -815,10 +876,13 @@ function MainWorkspace() {
                 setActiveTab('scripts');
               }}
               onSaveScript={handleSaveScript}
+              onStoreScriptAudio={handleStoreScriptAudio}
               onOpenAutoDraftInEditor={(output) => {
                 setAutoDraftPreload(output);
                 setActiveTab('scripts');
               }}
+              onSendAutoDraftToReelRenderer={handleSendAutoDraftToReelRenderer}
+              onTriggerFullAutopilotRender={handleTriggerFullAutopilotRender}
             />
           )}
 
@@ -827,6 +891,8 @@ function MainWorkspace() {
               scripts={scripts}
               prefillTopic={prefillTopic}
               autoDraftPreload={autoDraftPreload}
+              scriptAudioMap={scriptAudioMap}
+              onStoreScriptAudio={handleStoreScriptAudio}
               onSaveScript={handleSaveScript}
               onDeleteScript={handleDeleteScript}
               onSendToVideoProduction={(scr) => {
@@ -841,6 +907,8 @@ function MainWorkspace() {
               videos={videos}
               scripts={scripts}
               preselectedScript={preselectedScriptForVideo}
+              scriptAudioMap={scriptAudioMap}
+              onStoreScriptAudio={handleStoreScriptAudio}
               onSaveVideo={handleSaveVideo}
               onUpdateVideoStatus={handleUpdateVideoStatus}
               onDeleteVideo={handleDeleteVideo}
@@ -848,6 +916,9 @@ function MainWorkspace() {
                 setPreselectedVideoForCalendar(vid);
                 setActiveTab('calendar');
               }}
+              telegramSessionConfig={telegramSessionConfig}
+              autopilotRenderRequest={autopilotRenderRequest}
+              onAutopilotRenderConsumed={() => setAutopilotRenderRequest(null)}
             />
           )}
 
@@ -869,6 +940,8 @@ function MainWorkspace() {
               scripts={scripts}
               videos={videos}
               onUpdatePostStatus={handleUpdatePostStatus}
+              telegramSessionConfig={telegramSessionConfig}
+              onUpdateTelegramSessionConfig={setTelegramSessionConfig}
             />
           )}
 
@@ -879,6 +952,8 @@ function MainWorkspace() {
               scripts={scripts}
               videos={videos}
               onUpdatePostStatus={handleUpdatePostStatus}
+              telegramSessionConfig={telegramSessionConfig}
+              onUpdateTelegramSessionConfig={setTelegramSessionConfig}
             />
           )}
         </main>
