@@ -1,0 +1,6 @@
+{
+  "name": "Esports Command Center",
+  "description": "Central social media management dashboard, Hindi AI script generator, video production tracker, and content calendar for an Indian esports organization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

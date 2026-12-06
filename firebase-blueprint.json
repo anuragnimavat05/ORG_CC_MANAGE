@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "Script": {
+      "title": "Script",
+      "description": "AI-generated or edited conversational Hindi script for Instagram Reels or YouTube Shorts.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the creator who owns this script.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Script title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "gameCategory": {
+          "type": "string",
+          "description": "Esports platform and game category.",
+          "enum": ["Mobile", "PC", "Console"]
+        },
+        "gameTitle": {
+          "type": "string",
+          "description": "Specific game title in English (e.g., BGMI, Valorant, EA Sports FC 26).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "platform": {
+          "type": "string",
+          "description": "Target short-form video platform.",
+          "enum": ["Instagram Reel", "YouTube Shorts"]
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Duration format in seconds (15, 30, 45, or 60).",
+          "enum": [15, 30, 45, 60]
+        },
+        "hook": {
+          "type": "string",
+          "description": "Opening 3-second hook in conversational Hindi.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "voiceover": {
+          "type": "string",
+          "description": "Full conversational Hindi voiceover script with English gaming terms.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "sceneDirections": {
+          "type": "string",
+          "description": "Visual and editing cues for video editors.",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "caption": {
+          "type": "string",
+          "description": "Social media post caption in Hindi/Hinglish.",
+          "minLength": 1,
+          "maxLength": 2200
+        },
+        "hashtags": {
+          "type": "string",
+          "description": "Space-separated hashtags.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "gameCategory",
+        "gameTitle",
+        "platform",
+        "durationSeconds",
+        "hook",
+        "voiceover",
+        "sceneDirections",
+        "caption",
+        "hashtags",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoAsset": {
+      "title": "VideoAsset",
+      "description": "Video production record associated with a script, thumbnail, caption, and workflow status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the creator who owns this video record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Video production title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "scriptId": {
+          "type": "string",
+          "description": "Associated script ID or 'none'.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scriptTitle": {
+          "type": "string",
+          "description": "Cached title of the linked script.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "gameCategory": {
+          "type": "string",
+          "description": "Esports platform category.",
+          "enum": ["Mobile", "PC", "Console"]
+        },
+        "gameTitle": {
+          "type": "string",
+          "description": "Specific game title.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "platform": {
+          "type": "string",
+          "description": "Target platform.",
+          "enum": ["Instagram Reel", "YouTube Shorts"]
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Video length in seconds.",
+          "enum": [15, 30, 45, 60]
+        },
+        "videoFileName": {
+          "type": "string",
+          "description": "Uploaded or registered video filename.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Thumbnail path or URL.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "caption": {
+          "type": "string",
+          "description": "Final Hindi/Hinglish caption.",
+          "minLength": 1,
+          "maxLength": 2200
+        },
+        "hashtags": {
+          "type": "string",
+          "description": "Final hashtags.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "productionStatus": {
+          "type": "string",
+          "description": "Current stage in the video production pipeline.",
+          "enum": ["Scripting", "Voiceover Recorded", "Editing", "Ready for Review", "Approved"]
+        },
+        "editorName": {
+          "type": "string",
+          "description": "Assigned video editor.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "scriptId",
+        "scriptTitle",
+        "gameCategory",
+        "gameTitle",
+        "platform",
+        "durationSeconds",
+        "videoFileName",
+        "thumbnailUrl",
+        "caption",
+        "hashtags",
+        "productionStatus",
+        "editorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalendarPost": {
+      "title": "CalendarPost",
+      "description": "Scheduled or published social media post entry on the content calendar and publishing queue.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who scheduled this post.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Post campaign title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "videoId": {
+          "type": "string",
+          "description": "Linked video asset ID or 'none'.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "description": "Social platform.",
+          "enum": ["Instagram Reel", "YouTube Shorts"]
+        },
+        "gameCategory": {
+          "type": "string",
+          "description": "Esports game category.",
+          "enum": ["Mobile", "PC", "Console"]
+        },
+        "gameTitle": {
+          "type": "string",
+          "description": "Specific game title.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "scheduledDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "scheduledTime": {
+          "type": "string",
+          "description": "24-hour time HH:MM IST.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-9]{2}:[0-9]{2}$"
+        },
+        "caption": {
+          "type": "string",
+          "description": "Hindi caption for publishing.",
+          "minLength": 1,
+          "maxLength": 2200
+        },
+        "hashtags": {
+          "type": "string",
+          "description": "Hashtags for publishing.",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "publishStatus": {
+          "type": "string",
+          "description": "Current publishing queue status.",
+          "enum": ["Draft", "Queued", "Awaiting API Credentials", "Published", "Failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "videoId",
+        "platform",
+        "gameCategory",
+        "gameTitle",
+        "scheduledDate",
+        "scheduledTime",
+        "caption",
+        "hashtags",
+        "publishStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/scripts/{scriptId}": {
+      "schema": { "$ref": "#/entities/Script" },
+      "description": "Stores conversational Hindi scripts created by the user."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoAsset" },
+      "description": "Stores video production records linked to scripts."
+    },
+    "/calendarPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CalendarPost" },
+      "description": "Stores scheduled and queued social media posts."
+    }
+  }
+}
